@@ -1,0 +1,12 @@
+*.*
+
+tools/
+debug/
+Release/
+
+
+
+!*.h
+!*.c
+!*.md
+!.gitignore
