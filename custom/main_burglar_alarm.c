@@ -45,12 +45,23 @@ static char DBG_BUFFER[DBG_BUF_LEN];
 #endif
 
 
+#define true	TRUE
+#define false	FALSE
+
+
+typedef enum
+{
+    LNG_EN = 0,
+    LNG_FA = 1
+} LanguageSetEnum;
+
 /***********************************************************************
  * MACRO CONSTANT DEFINITIONS
 ************************************************************************/
 
 #define OWNER_PHONE_NUMBER "+989379315072\0"
-u8 Text[] = "Hello from MC60! Hello from MC60! Hello from MC60! Hello from MC60! Hello from MC60! Hello from MC60! Hello from MC60! Hello from MC60! Hello from MC60! SMS2SendSMS2SendSMS2SendSMS2SendSMS2SendSMS2SendSMS2SendSMS2SendSMS2SendSMS2SendSMS2SendSMS2SendSMS2SendSMS2SendSMS2SendSMS2SendSMS2SendSMS2SendSMS2SendSMS3SendSMS3SendSMS3SendSMS3SendSMS3SendSMS3SendSMS3SendSMS3SendSMS3SendSMS3SendSMS3SendSMS3SendSMS3SendSMS3SendSMS3Send ";
+u8 Text[] = "Hello from MC60! sms1 sms1 sms1 sms1  sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms2 sms2 sms2 sms2  sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 END";
+u8 Text_FA[] = "06330644062706450020062706CC06460020062A0633062A002006280631062706CC0020062706310633062706440020067E06CC062706450647062706CC00200637064806440627064606CC0020064106270631063306CC002006270633062A00200628062700200645062706980648064400200645062E0627062806310627062A06CC0020004D004300360030002006270633062A002E0020062706CC06460020062A0627062806390020062F06310020062F0632062F06AF06CC06310020064800200631062F06CC06270628002006270645062706A9064600200633062706CC0647002006270633062A06410627062F06470020062E064806270647062F00200634062F002006480020062706CC0646002006CC06A900200645062A06460020062706320645062706CC063406CC002006270633062A002E";
 
 #define MAX_SEGMENT_LEN 153
 //assci:159-145-152
@@ -95,159 +106,173 @@ ConSMSStruct g_asConSMSBuf[CON_SMS_BUF_MAX_CNT];
 /***********************************************************************
  * MACRO FUNCTION DEFINITIONS
 ************************************************************************/
-
-/*****************************************************************************
+/******************************************************************************
  * FUNCTION
  *  SendSMS
  *
  * DESCRIPTION
  *  Sends an SMS to the specified phone number with the given message.
+ *  Supports both GSM (English) and UCS2 (Unicode/Farsi) encoding.
+ *  Automatically handles long messages by splitting into multiple segments.
  *
  * PARAMETERS
- *  phoneNumber : Destination phone number (e.g., "+989379315072")
+ *  phoneNumber : Destination phone number (e.g., "+98937XXXXXXX")
  *  message     : Text message to send
+ *  isUnicode   : TRUE for Unicode/Farsi messages, FALSE for GSM/English
  *
  * RETURNS
  *  TRUE  : SMS sent successfully
  *  FALSE : Failed to send SMS
- *****************************************************************************/
-//bool SendSMS(const char* phoneNumber, const char* message)
-//{
-//    if (phoneNumber == NULL || message == NULL)
-//    {
-//        APP_DEBUG("<-- SendSMS: Invalid input parameters -->\r\n");
-//        return FALSE;
-//    }
-//
-//    s32 iResult;
-//    u32 nMsgRef;
-//
-//    APP_DEBUG("<-- Sending SMS to %s -->\r\n", phoneNumber);
-//
-//    iResult = RIL_SMS_SendSMS_Text(
-//        (char*)phoneNumber,
-//        Ql_strlen(phoneNumber),
-//        LIB_SMS_CHARSET_GSM,
-//        (u8*)message,
-//        Ql_strlen(message),
-//        &nMsgRef
-//    );
-//
-//    if (iResult == RIL_AT_SUCCESS)
-//    {
-//        APP_DEBUG("<-- SMS sent successfully! MsgRef: %u -->\r\n", nMsgRef);
-//        return TRUE;
-//    }
-//    else
-//    {
-//        APP_DEBUG("<-- SMS send failed! Error code: %d -->\r\n", iResult);
-//        return FALSE;
-//    }
-//}
+ ******************************************************************************/
 
-
-#include "ql_system.h" // برای Ql_GetTickCount یا شمارنده
-
-// متغیر استاتیک برای تولید msgRef منحصربه‌فرد
-//static u8 s_msgRefCounter = 1;
-
-#define MAX_SEGMENT_LEN_GSM 153  // حداکثر کاراکتر در هر بخش برای Concatenated SMS در حالت GSM
-
-bool SendSMS(const char* phoneNumber, const char* message)
+bool SendSMS(const char* message, const char* phoneNumber, LanguageSetEnum Language)
 {
+    // Configuration constants
+    const u16 SINGLE_SMS_MAX_LEN_GSM = 160;
+    const u16 SINGLE_SMS_MAX_LEN_UNICODE = 70;
+    const u16 SEGMENT_MAX_LEN_GSM = 153;
+    const u16 SEGMENT_MAX_LEN_UNICODE = 268;
+
+    // Set parameters based on encoding type
+    u16 singleSmsMaxLen = Language == LNG_EN ? SINGLE_SMS_MAX_LEN_GSM : SINGLE_SMS_MAX_LEN_UNICODE;
+    u8 charset = Language == LNG_EN ? LIB_SMS_CHARSET_GSM : LIB_SMS_CHARSET_UCS2;
+    u16 segmentMaxLen = Language == LNG_EN ? SEGMENT_MAX_LEN_GSM : SEGMENT_MAX_LEN_UNICODE;
+
+    // Input validation
     if (phoneNumber == NULL || message == NULL)
     {
         APP_DEBUG("<-- SendSMS: Invalid input parameters -->\r\n");
-        return FALSE;
+        return false;
     }
 
-    u16 msgLen = Ql_strlen(message);
-    if (msgLen == 0)
+    u16 messageLength = Ql_strlen(message);
+    if (messageLength == 0)
     {
         APP_DEBUG("<-- SendSMS: Empty message -->\r\n");
-        return FALSE;
+        return false;
     }
 
-    s32 iResult;
-    u32 nMsgRef;
+    s32 operationResult;
+    u32 messageReference;
 
-    APP_DEBUG("<-- Sending SMS to %s (len=%d) -->\r\n", phoneNumber, msgLen);
+    APP_DEBUG("<-- Sending SMS to %s (length=%d, unicode=%d) -->\r\n",
+              phoneNumber, messageLength, Language);
 
-    // --- پیام کوتاه (≤160 کاراکتر) ---
-    if (msgLen <= 160)
+    // Single segment SMS (short message)
+    if (messageLength <= singleSmsMaxLen)
     {
-        iResult = RIL_SMS_SendSMS_Text(
+        operationResult = RIL_SMS_SendSMS_Text(
             (char*)phoneNumber,
             Ql_strlen(phoneNumber),
-            LIB_SMS_CHARSET_GSM,
+            charset,
             (u8*)message,
-            msgLen,
-            &nMsgRef
+            messageLength,
+            &messageReference
         );
-        if (iResult == RIL_AT_SUCCESS)
+
+        if (operationResult == RIL_AT_SUCCESS)
         {
-            APP_DEBUG("<-- SMS sent successfully! MsgRef: %u -->\r\n", nMsgRef);
-            return TRUE;
+            APP_DEBUG("<-- SMS sent successfully! Message Reference: %u -->\r\n", messageReference);
+            return true;
         }
         else
         {
-            APP_DEBUG("<-- SMS send failed! Error: %d -->\r\n", iResult);
-            return FALSE;
+            APP_DEBUG("<-- SMS send failed! Error code: %d -->\r\n", operationResult);
+            return false;
         }
     }
 
-    // --- پیام طولانی (Concatenated SMS) ---
-    u8 totalSegments = (msgLen + MAX_SEGMENT_LEN_GSM - 1) / MAX_SEGMENT_LEN_GSM; // ceil division
-    static u8 msgRefCounter = 1;
-    u8 msgRef = msgRefCounter++;
-    if (msgRefCounter == 0) msgRefCounter = 1; // جلوگیری از overflow
+    // Multi-segment SMS (long message)
+    u8 totalSegments = (messageLength + segmentMaxLen - 1) / segmentMaxLen;
+    u8 concatenatedMsgRef = 0x01; //isUnicode ? 53 : 52; // Different references for Unicode vs GSM
 
-    ST_RIL_SMS_SendExt sExt;
-    Ql_memset(&sExt, 0, sizeof(sExt));
-    sExt.conPres = TRUE;
-    sExt.con.msgType = 0xFF;
-    sExt.con.msgRef = msgRef;
-    sExt.con.msgTot = totalSegments;
+    ST_RIL_SMS_SendExt sendExtension;
+    Ql_memset(&sendExtension, 0, sizeof(sendExtension));
+    sendExtension.conPres = true;
+    sendExtension.con.msgType = 0xFF;
+    sendExtension.con.msgRef = concatenatedMsgRef;
+    sendExtension.con.msgTot = totalSegments;
 
-    APP_DEBUG("<-- Long SMS: %d parts, msgRef=%d -->\r\n", totalSegments, msgRef);
+    APP_DEBUG("<-- Long SMS detected: %d segments required, message reference: %d -->\r\n",
+              totalSegments, concatenatedMsgRef);
 
-    for (u8 seg = 1; seg <= totalSegments; seg++)
+    const char* currentSegmentStart = message;
+    u16 remainingLength = messageLength;
+
+    for (u8 currentSegment = 1; currentSegment <= totalSegments; currentSegment++)
     {
-        sExt.con.msgSeg = seg;
+        // Calculate current segment length
+        u16 currentSegmentLength = (remainingLength > segmentMaxLen) ? segmentMaxLen : remainingLength;
+        sendExtension.con.msgSeg = currentSegment;
 
-        u16 startIdx = (seg - 1) * MAX_SEGMENT_LEN_GSM;
-        u16 segLen = (startIdx + MAX_SEGMENT_LEN_GSM > msgLen) ? (msgLen - startIdx) : MAX_SEGMENT_LEN_GSM;
+        // Retry mechanism (3 attempts with delay)
+        bool sendSuccessful = false;
+        u8 attemptCount = 0;
+        const u8 MAX_ATTEMPTS = 3;
+        const u32 RETRY_DELAY_MS = 3000;
 
-        char segmentBuf[MAX_SEGMENT_LEN_GSM + 1] = {0};
-        Ql_memcpy(segmentBuf, message + startIdx, segLen);
-        segmentBuf[segLen] = '\0'; // null-terminate برای اطمینان
-
-        iResult = RIL_SMS_SendSMS_Text_Ext(
-            phoneNumber,
-            Ql_strlen(phoneNumber),
-            LIB_SMS_CHARSET_GSM,
-            segmentBuf,
-            segLen,
-            &nMsgRef,
-            &sExt
-        );
-
-        if (iResult != RIL_AT_SUCCESS)
+        do
         {
-            APP_DEBUG("<-- ❌ Failed to send part %d! Error: %d -->\r\n", seg, iResult);
-            return FALSE;
+            operationResult = RIL_SMS_SendSMS_Text_Ext(
+                (char*)phoneNumber,
+                Ql_strlen(phoneNumber),
+                charset,
+                (char*)currentSegmentStart,
+                currentSegmentLength,
+                &messageReference,
+                &sendExtension
+            );
+
+            if (operationResult != RIL_AT_SUCCESS)
+            {
+                APP_DEBUG("<-- Segment %d/%d send failed! Error: %d, attempt %d/%d -->\r\n",
+                         currentSegment, totalSegments, operationResult,
+                         attemptCount + 1, MAX_ATTEMPTS);
+//                Ql_Sleep(RETRY_DELAY_MS);
+                attemptCount++;
+            }
+            else
+            {
+                sendSuccessful = true;
+                break;
+            }
+        } while (attemptCount < MAX_ATTEMPTS);
+
+        if (!sendSuccessful)
+        {
+            APP_DEBUG("<-- Failed to send segment %d after %d attempts -->\r\n",
+                     currentSegment, MAX_ATTEMPTS);
+            return false;
         }
 
-        APP_DEBUG("<-- ✅ Part %d/%d sent (MsgRef=%u) -->\r\n", seg, totalSegments, nMsgRef);
+        APP_DEBUG("<-- Segment %d/%d sent successfully (Reference: %u, Length: %d) -->\r\n",
+                 currentSegment, totalSegments, messageReference, currentSegmentLength);
 
-//        // ⏱️ تأخیر حیاتی بین بخش‌ها (برای MC60 ضروری است!)
-//        if (seg < totalSegments)
+        // Move to next segment
+        currentSegmentStart += currentSegmentLength;
+        remainingLength -= currentSegmentLength;
+
+//        // Optional: Small delay between segments
+//        if (currentSegment < totalSegments)
 //        {
-//            Ql_Sleep(300); // 300 میلی‌ثانیه تأخیر
+//            Ql_Sleep(300);
 //        }
     }
 
-    return TRUE;
+    APP_DEBUG("<-- All %d segments sent successfully -->\r\n", totalSegments);
+    return true;
+}
+
+//ارسال پیامک انگلیسی
+void SMS_Send_ascii(char* strTextMsg, char* strPhNum)
+{
+	SendSMS(strTextMsg, strPhNum, LNG_EN);
+}
+
+//ارسال پیامک فارسی
+void SMS_Send_unicode(char* strTextMsg, char* strPhNum)
+{
+	SendSMS(strTextMsg, strPhNum, LNG_FA);
 }
 
 /*****************************************************************************
@@ -1169,7 +1194,19 @@ void proc_main_task(s32 iTaskID)
 						}
 						else
 						{
-							bool result = SendSMS(OWNER_PHONE_NUMBER, Text);
+//							bool result = SendSMS(OWNER_PHONE_NUMBER, Text, FALSE);
+//							if (result)
+//							{
+//							    APP_DEBUG("Message delivered.\r\n");
+//							}
+//							else
+//							{
+//							    APP_DEBUG("Failed to send message.\r\n");
+//							}
+
+//							SMS_Send_unicode(Text_FA,OWNER_PHONE_NUMBER);
+
+							bool result = SendSMS(Text_FA, OWNER_PHONE_NUMBER, LNG_FA);
 							if (result)
 							{
 							    APP_DEBUG("Message delivered.\r\n");
