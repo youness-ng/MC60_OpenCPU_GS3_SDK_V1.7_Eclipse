@@ -1,0 +1,807 @@
+
+#include "main_burglar_alarm.h"
+#include "sayeh_sms.h"
+
+
+#include "ril_util.h"
+#include "ql_stdlib.h"
+#include "ql_error.h"
+#include "ql_trace.h"
+#include "ql_uart.h"
+#include "ql_system.h"
+#include "ql_memory.h"
+
+///***********************************************************************
+// * GLOBAL DATA DEFINITIONS
+//************************************************************************/
+u8 Text[] = "Hello from MC60! sms1 sms1 sms1 sms1  sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms2 sms2 sms2 sms2  sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 END";
+
+u8 Text_FA[] = "06330644062706450020062706CC06460020062A0633062A002006280631062706CC0020062706310633062706440020067E06CC062706450647062706CC00200637064806440627064606CC0020064106270631063306CC00200628062700200645062706980648064400200645062E0627062806310627062A06CC0020004D004300360030002006270633062A002E0020062706CC06460020062A0627062806390020062F06310020062F0632062F06AF06CC06310020064800200631062F06CC06270628002006270645062706A9064600200633062706CC0647002006270633062A06410627062F06470020062E064806270647062F00200634062F002006480020062706CC0646002006CC06A900200645062A06460020062706320645062706CC063406CC002006270633062A002E";
+
+ConSMSStruct g_asConSMSBuf[CON_SMS_BUF_MAX_CNT];
+
+
+/******************************************************************************
+ * FUNCTION
+ *  SendSMS
+ *
+ * DESCRIPTION
+ *  Sends an SMS to the specified phone number with the given message.
+ *  Supports both GSM (English) and UCS2 (Unicode/Farsi) encoding.
+ *  Automatically handles long messages by splitting into multiple segments.
+ *
+ * PARAMETERS
+ *  phoneNumber : Destination phone number (e.g., "+98937XXXXXXX")
+ *  message     : Text message to send
+ *  isUnicode   : TRUE for Unicode/Farsi messages, FALSE for GSM/English
+ *
+ * RETURNS
+ *  TRUE  : SMS sent successfully
+ *  FALSE : Failed to send SMS
+ ******************************************************************************/
+
+bool SendSMS(const char* message, const char* phoneNumber, LanguageSetEnum Language)
+{
+    // Configuration constants
+    const u16 SINGLE_SMS_MAX_LEN_GSM = 160;
+    const u16 SINGLE_SMS_MAX_LEN_UNICODE = 70;
+    const u16 SEGMENT_MAX_LEN_GSM = 153;
+    const u16 SEGMENT_MAX_LEN_UNICODE = 268;
+
+    // Set parameters based on encoding type
+    u16 singleSmsMaxLen = Language == LNG_EN ? SINGLE_SMS_MAX_LEN_GSM : SINGLE_SMS_MAX_LEN_UNICODE;
+    u8 charset = Language == LNG_EN ? LIB_SMS_CHARSET_GSM : LIB_SMS_CHARSET_UCS2;
+    u16 segmentMaxLen = Language == LNG_EN ? SEGMENT_MAX_LEN_GSM : SEGMENT_MAX_LEN_UNICODE;
+
+    // Input validation
+    if (phoneNumber == NULL || message == NULL)
+    {
+        APP_DEBUG("<-- SendSMS: Invalid input parameters -->\r\n");
+        return FALSE;
+    }
+
+    u16 messageLength = Ql_strlen(message);
+    if (messageLength == 0)
+    {
+        APP_DEBUG("<-- SendSMS: Empty message -->\r\n");
+        return FALSE;
+    }
+
+    s32 operationResult;
+    u32 messageReference;
+
+    APP_DEBUG("<-- Sending SMS to %s (length=%d, unicode=%d) -->\r\n",
+              phoneNumber, messageLength, Language);
+
+    // Single segment SMS (short message)
+    if (messageLength <= singleSmsMaxLen)
+    {
+        operationResult = RIL_SMS_SendSMS_Text(
+            (char*)phoneNumber,
+            Ql_strlen(phoneNumber),
+            charset,
+            (u8*)message,
+            messageLength,
+            &messageReference
+        );
+
+        if (operationResult == RIL_AT_SUCCESS)
+        {
+            APP_DEBUG("<-- SMS sent successfully! Message Reference: %u -->\r\n", messageReference);
+            return TRUE;
+        }
+        else
+        {
+            APP_DEBUG("<-- SMS send failed! Error code: %d -->\r\n", operationResult);
+            return FALSE;
+        }
+    }
+
+    // Multi-segment SMS (long message)
+    u8 totalSegments = (messageLength + segmentMaxLen - 1) / segmentMaxLen;
+    u8 concatenatedMsgRef = 0x01; //isUnicode ? 53 : 52; // Different references for Unicode vs GSM
+
+    ST_RIL_SMS_SendExt sendExtension;
+    Ql_memset(&sendExtension, 0, sizeof(sendExtension));
+    sendExtension.conPres = TRUE;
+    sendExtension.con.msgType = 0xFF;
+    sendExtension.con.msgRef = concatenatedMsgRef;
+    sendExtension.con.msgTot = totalSegments;
+
+    APP_DEBUG("<-- Long SMS detected: %d segments required, message reference: %d -->\r\n",
+              totalSegments, concatenatedMsgRef);
+
+    const char* currentSegmentStart = message;
+    u16 remainingLength = messageLength;
+
+    for (u8 currentSegment = 1; currentSegment <= totalSegments; currentSegment++)
+    {
+        // Calculate current segment length
+        u16 currentSegmentLength = (remainingLength > segmentMaxLen) ? segmentMaxLen : remainingLength;
+        sendExtension.con.msgSeg = currentSegment;
+
+        // Retry mechanism (3 attempts with delay)
+        bool sendSuccessful = FALSE;
+        u8 attemptCount = 0;
+        const u8 MAX_ATTEMPTS = 3;
+        const u32 RETRY_DELAY_MS = 3000;
+
+        do
+        {
+            operationResult = RIL_SMS_SendSMS_Text_Ext(
+                (char*)phoneNumber,
+                Ql_strlen(phoneNumber),
+                charset,
+                (char*)currentSegmentStart,
+                currentSegmentLength,
+                &messageReference,
+                &sendExtension
+            );
+
+            if (operationResult != RIL_AT_SUCCESS)
+            {
+                APP_DEBUG("<-- Segment %d/%d send failed! Error: %d, attempt %d/%d -->\r\n",
+                         currentSegment, totalSegments, operationResult,
+                         attemptCount + 1, MAX_ATTEMPTS);
+//                Ql_Sleep(RETRY_DELAY_MS);
+                attemptCount++;
+            }
+            else
+            {
+                sendSuccessful = TRUE;
+                break;
+            }
+        } while (attemptCount < MAX_ATTEMPTS);
+
+        if (!sendSuccessful)
+        {
+            APP_DEBUG("<-- Failed to send segment %d after %d attempts -->\r\n",
+                     currentSegment, MAX_ATTEMPTS);
+            return FALSE;
+        }
+
+        APP_DEBUG("<-- Segment %d/%d sent successfully (Reference: %u, Length: %d) -->\r\n",
+                 currentSegment, totalSegments, messageReference, currentSegmentLength);
+
+        // Move to next segment
+        currentSegmentStart += currentSegmentLength;
+        remainingLength -= currentSegmentLength;
+
+//        // Optional: Small delay between segments
+//        if (currentSegment < totalSegments)
+//        {
+//            Ql_Sleep(300);
+//        }
+    }
+
+    APP_DEBUG("<-- All %d segments sent successfully -->\r\n", totalSegments);
+    return TRUE;
+}
+
+//ارسال پیامک انگلیسی
+void SMS_Send_ascii(char* strTextMsg, char* strPhNum)
+{
+	SendSMS(strTextMsg, strPhNum, LNG_EN);
+}
+
+//ارسال پیامک فارسی
+void SMS_Send_unicode(char* strTextMsg, char* strPhNum)
+{
+	SendSMS(strTextMsg, strPhNum, LNG_FA);
+}
+
+/*****************************************************************************
+ * FUNCTION
+ *  ConSMSBuf_GetIndex
+ *
+ * DESCRIPTION
+ *  This function is used to get available index in <pCSBuf>
+ *
+ * PARAMETERS
+ *  <pCSBuf>     The SMS index in storage,it starts from 1
+ *  <uCSMaxCnt>  TRUE: The module should reply a SMS to the sender; FALSE: The module only read this SMS.
+ *  <pCon>       The pointer of 'ST_RIL_SMS_Con' data
+ *
+ * RETURNS
+ *  -1:   FAIL! Can not get available index
+ *  OTHER VALUES: SUCCESS.
+ *
+ * NOTE
+ *  1. This is an internal function
+ *****************************************************************************/
+static s8 ConSMSBuf_GetIndex(ConSMSStruct *pCSBuf,u8 uCSMaxCnt,ST_RIL_SMS_Con *pCon)
+{
+	u8 uIdx = 0;
+
+    if(    (NULL == pCSBuf) || (0 == uCSMaxCnt)
+        || (NULL == pCon)
+      )
+    {
+        APP_DEBUG("Enter ConSMSBuf_GetIndex,FAIL! Parameter is INVALID. pCSBuf:%x,uCSMaxCnt:%d,pCon:%x\r\n",pCSBuf,uCSMaxCnt,pCon);
+        return -1;
+    }
+
+    if((pCon->msgTot) > CON_SMS_MAX_SEG)
+    {
+        APP_DEBUG("Enter ConSMSBuf_GetIndex,FAIL! msgTot:%d is larger than limit:%d\r\n",pCon->msgTot,CON_SMS_MAX_SEG);
+        return -1;
+    }
+
+	for(uIdx = 0; uIdx < uCSMaxCnt; uIdx++)  //Match all exist records
+	{
+        if(    (pCon->msgRef == pCSBuf[uIdx].uMsgRef)
+            && (pCon->msgTot == pCSBuf[uIdx].uMsgTot)
+          )
+        {
+            return uIdx;
+        }
+	}
+
+	for (uIdx = 0; uIdx < uCSMaxCnt; uIdx++)
+	{
+		if (0 == pCSBuf[uIdx].uMsgTot)  //Find the first unused record
+		{
+            pCSBuf[uIdx].uMsgTot = pCon->msgTot;
+            pCSBuf[uIdx].uMsgRef = pCon->msgRef;
+
+			return uIdx;
+		}
+	}
+
+    APP_DEBUG("Enter ConSMSBuf_GetIndex,FAIL! No avail index in ConSMSBuf,uCSMaxCnt:%d\r\n",uCSMaxCnt);
+
+	return -1;
+}
+
+/*****************************************************************************
+ * FUNCTION
+ *  ConSMSBuf_AddSeg
+ *
+ * DESCRIPTION
+ *  This function is used to add segment in <pCSBuf>
+ *
+ * PARAMETERS
+ *  <pCSBuf>     The SMS index in storage,it starts from 1
+ *  <uCSMaxCnt>  TRUE: The module should reply a SMS to the sender; FALSE: The module only read this SMS.
+ *  <uIdx>       Index of <pCSBuf> which will be stored
+ *  <pCon>       The pointer of 'ST_RIL_SMS_Con' data
+ *  <pData>      The pointer of CON-SMS-SEG data
+ *  <uLen>       The length of CON-SMS-SEG data
+ *
+ * RETURNS
+ *  FALSE:   FAIL!
+ *  TRUE: SUCCESS.
+ *
+ * NOTE
+ *  1. This is an internal function
+ *****************************************************************************/
+static bool ConSMSBuf_AddSeg(ConSMSStruct *pCSBuf,u8 uCSMaxCnt,u8 uIdx,ST_RIL_SMS_Con *pCon,u8 *pData,u16 uLen)
+{
+    u8 uSeg = 1;
+
+    if(    (NULL == pCSBuf) || (0 == uCSMaxCnt)
+        || (uIdx >= uCSMaxCnt)
+        || (NULL == pCon)
+        || (NULL == pData)
+        || (uLen > (CON_SMS_SEG_MAX_CHAR * 4))
+      )
+    {
+        APP_DEBUG("Enter ConSMSBuf_AddSeg,FAIL! Parameter is INVALID. pCSBuf:%x,uCSMaxCnt:%d,uIdx:%d,pCon:%x,pData:%x,uLen:%d\r\n",pCSBuf,uCSMaxCnt,uIdx,pCon,pData,uLen);
+        return FALSE;
+    }
+
+    if((pCon->msgTot) > CON_SMS_MAX_SEG)
+    {
+        APP_DEBUG("Enter ConSMSBuf_GetIndex,FAIL! msgTot:%d is larger than limit:%d\r\n",pCon->msgTot,CON_SMS_MAX_SEG);
+        return FALSE;
+    }
+
+    uSeg = pCon->msgSeg;
+    pCSBuf[uIdx].abSegValid[uSeg-1] = TRUE;
+    Ql_memcpy(pCSBuf[uIdx].asSeg[uSeg-1].aData,pData,uLen);
+    pCSBuf[uIdx].asSeg[uSeg-1].uLen = uLen;
+
+	return TRUE;
+}
+
+/*****************************************************************************
+ * FUNCTION
+ *  ConSMSBuf_IsIntact
+ *
+ * DESCRIPTION
+ *  This function is used to check the CON-SMS is intact or not
+ *
+ * PARAMETERS
+ *  <pCSBuf>     The SMS index in storage,it starts from 1
+ *  <uCSMaxCnt>  TRUE: The module should reply a SMS to the sender; FALSE: The module only read this SMS.
+ *  <uIdx>       Index of <pCSBuf> which will be stored
+ *  <pCon>       The pointer of 'ST_RIL_SMS_Con' data
+ *
+ * RETURNS
+ *  FALSE:   FAIL!
+ *  TRUE: SUCCESS.
+ *
+ * NOTE
+ *  1. This is an internal function
+ *****************************************************************************/
+static bool ConSMSBuf_IsIntact(ConSMSStruct *pCSBuf,u8 uCSMaxCnt,u8 uIdx,ST_RIL_SMS_Con *pCon)
+{
+    u8 uSeg = 1;
+
+    if(    (NULL == pCSBuf)
+        || (0 == uCSMaxCnt)
+        || (uIdx >= uCSMaxCnt)
+        || (NULL == pCon)
+      )
+    {
+        APP_DEBUG("Enter ConSMSBuf_IsIntact,FAIL! Parameter is INVALID. pCSBuf:%x,uCSMaxCnt:%d,uIdx:%d,pCon:%x\r\n",pCSBuf,uCSMaxCnt,uIdx,pCon);
+        return FALSE;
+    }
+
+    if((pCon->msgTot) > CON_SMS_MAX_SEG)
+    {
+        APP_DEBUG("Enter ConSMSBuf_GetIndex,FAIL! msgTot:%d is larger than limit:%d\r\n",pCon->msgTot,CON_SMS_MAX_SEG);
+        return FALSE;
+    }
+
+	for (uSeg = 1; uSeg <= (pCon->msgTot); uSeg++)
+	{
+        if(FALSE == pCSBuf[uIdx].abSegValid[uSeg-1])
+        {
+            APP_DEBUG("Enter ConSMSBuf_IsIntact,FAIL! uSeg:%d has not received!\r\n",uSeg);
+            return FALSE;
+        }
+	}
+
+    return TRUE;
+}
+
+/*****************************************************************************
+ * FUNCTION
+ *  ConSMSBuf_ResetCtx
+ *
+ * DESCRIPTION
+ *  This function is used to reset ConSMSBuf context
+ *
+ * PARAMETERS
+ *  <pCSBuf>     The SMS index in storage,it starts from 1
+ *  <uCSMaxCnt>  TRUE: The module should reply a SMS to the sender; FALSE: The module only read this SMS.
+ *  <uIdx>       Index of <pCSBuf> which will be stored
+ *
+ * RETURNS
+ *  FALSE:   FAIL!
+ *  TRUE: SUCCESS.
+ *
+ * NOTE
+ *  1. This is an internal function
+ *****************************************************************************/
+bool ConSMSBuf_ResetCtx(ConSMSStruct *pCSBuf,u8 uCSMaxCnt,u8 uIdx)
+{
+    if(    (NULL == pCSBuf) || (0 == uCSMaxCnt)
+        || (uIdx >= uCSMaxCnt)
+      )
+    {
+        APP_DEBUG("Enter ConSMSBuf_ResetCtx,FAIL! Parameter is INVALID. pCSBuf:%x,uCSMaxCnt:%d,uIdx:%d\r\n",pCSBuf,uCSMaxCnt,uIdx);
+        return FALSE;
+    }
+
+    //Default reset
+    Ql_memset(&pCSBuf[uIdx],0x00,sizeof(ConSMSStruct));
+
+    //TODO: Add special reset here
+
+    return TRUE;
+}
+
+/*****************************************************************************
+ * FUNCTION
+ *  SMS_Initialize
+ *
+ * DESCRIPTION
+ *  Initialize SMS environment.
+ *
+ * PARAMETERS
+ *  VOID
+ *
+ * RETURNS
+ *  TRUE:  This function works SUCCESS.
+ *  FALSE: This function works FAIL!
+ *****************************************************************************/
+bool SMS_Initialize(void)
+{
+    s32 iResult = 0;
+    u8  nCurrStorage = 0;
+    u32 nUsed = 0;
+    u32 nTotal = 0;
+
+    // Set SMS storage:
+    // By default, short message is stored into SIM card. You can change the storage to ME if needed, or
+    // you can do it again to make sure the short message storage is SIM card.
+    #if 0
+    {
+        iResult = RIL_SMS_SetStorage(RIL_SMS_STORAGE_TYPE_SM,&nUsed,&nTotal);
+        if (RIL_ATRSP_SUCCESS != iResult)
+        {
+            APP_DEBUG("Fail to set SMS storage, cause:%d\r\n", iResult);
+            return FALSE;
+        }
+        APP_DEBUG("<-- Set SMS storage to SM, nUsed:%u,nTotal:%u -->\r\n", nUsed, nTotal);
+
+        iResult = RIL_SMS_GetStorage(&nCurrStorage, &nUsed ,&nTotal);
+        if(RIL_ATRSP_SUCCESS != iResult)
+        {
+            APP_DEBUG("Fail to get SMS storage, cause:%d\r\n", iResult);
+            return FALSE;
+        }
+        APP_DEBUG("<-- Check SMS storage: curMem=%d, used=%d, total=%d -->\r\n", nCurrStorage, nUsed, nTotal);
+    }
+    #endif
+
+    // Enable new short message indication
+    // By default, the auto-indication for new short message is enalbed. You can do it again to
+    // make sure that the option is open.
+    #if 0
+    {
+        iResult = Ql_RIL_SendATCmd("AT+CNMI=2,1",Ql_strlen("AT+CNMI=2,1"),NULL,NULL,0);
+        if (RIL_AT_SUCCESS != iResult)
+        {
+            APP_DEBUG("Fail to send \"AT+CNMI=2,1\", cause:%d\r\n", iResult);
+
+            return FALSE;
+        }
+        APP_DEBUG("<-- Enable new SMS indication -->\r\n");
+    }
+    #endif
+
+    // Delete all existed short messages (if needed)
+    iResult = RIL_SMS_DeleteSMS(0, RIL_SMS_DEL_ALL_MSG);
+    if (iResult != RIL_AT_SUCCESS)
+    {
+        APP_DEBUG("Fail to delete all messages, iResult=%d,cause:%d\r\n", iResult, Ql_RIL_AT_GetErrCode());
+        return FALSE;
+
+    }
+    APP_DEBUG("Delete all existed messages\r\n");
+
+    return TRUE;
+}
+
+void SMS_TextMode_Read(u32 nIndex)
+{
+    s32 iResult;
+    ST_RIL_SMS_TextInfo *pTextInfo = NULL;
+    ST_RIL_SMS_DeliverParam *pDeliverTextInfo = NULL;
+    ST_RIL_SMS_SubmitParam *pSubmitTextInfo = NULL;
+    LIB_SMS_CharSetEnum eCharSet = LIB_SMS_CHARSET_GSM;
+
+    pTextInfo = Ql_MEM_Alloc(sizeof(ST_RIL_SMS_TextInfo));
+    if (NULL == pTextInfo)
+    {
+        return;
+    }
+
+    Ql_memset(pTextInfo,0x00,sizeof(ST_RIL_SMS_TextInfo));
+    iResult = RIL_SMS_ReadSMS_Text(nIndex, eCharSet, pTextInfo);
+    if (iResult != RIL_AT_SUCCESS)
+    {
+        Ql_MEM_Free(pTextInfo);
+        APP_DEBUG("< Fail to read PDU SMS, cause:%d >\r\n", iResult);
+        return;
+    }
+    if (RIL_SMS_STATUS_TYPE_INVALID == (pTextInfo->status))
+    {
+        APP_DEBUG("<-- SMS[index=%d] doesn't exist -->\r\n", nIndex);
+        return;
+    }
+
+    // Resolve the read short message
+    if (LIB_SMS_PDU_TYPE_DELIVER == (pTextInfo->type))
+    {
+        pDeliverTextInfo = &((pTextInfo->param).deliverParam);
+        APP_DEBUG("<-- Read short message (index:%u) with charset %d -->\r\n", nIndex, eCharSet);
+
+        if(FALSE == pDeliverTextInfo->conPres) //Normal SMS
+        {
+            APP_DEBUG(
+                "short message info: \r\n\tstatus:%u \r\n\ttype:%u \r\n\talpha:%u \r\n\tsca:%s \r\n\toa:%s \r\n\tscts:%s \r\n\tdata length:%u\r\ncp:0,cy:0,cr:0,ct:0,cs:0\r\n",
+                    (pTextInfo->status),
+                    (pTextInfo->type),
+                    (pDeliverTextInfo->alpha),
+                    (pTextInfo->sca),
+                    (pDeliverTextInfo->oa),
+                    (pDeliverTextInfo->scts),
+                    (pDeliverTextInfo->length)
+           );
+        }
+        else
+        {
+            APP_DEBUG(
+                "short message info: \r\n\tstatus:%u \r\n\ttype:%u \r\n\talpha:%u \r\n\tsca:%s \r\n\toa:%s \r\n\tscts:%s \r\n\tdata length:%u\r\ncp:1,cy:%d,cr:%d,ct:%d,cs:%d\r\n",
+                    (pTextInfo->status),
+                    (pTextInfo->type),
+                    (pDeliverTextInfo->alpha),
+                    (pTextInfo->sca),
+                    (pDeliverTextInfo->oa),
+                    (pDeliverTextInfo->scts),
+                    (pDeliverTextInfo->length),
+                    pDeliverTextInfo->con.msgType,
+                    pDeliverTextInfo->con.msgRef,
+                    pDeliverTextInfo->con.msgTot,
+                    pDeliverTextInfo->con.msgSeg
+           );
+        }
+
+        APP_DEBUG("\r\n\tmessage content:");
+        APP_DEBUG("%s\r\n",(pDeliverTextInfo->data));
+        APP_DEBUG("\r\n");
+    }
+    else if (LIB_SMS_PDU_TYPE_SUBMIT == (pTextInfo->type))
+    {// short messages in sent-list of drafts-list
+    } else {
+        APP_DEBUG("<-- Unkown short message type! type:%d -->\r\n", (pTextInfo->type));
+    }
+    Ql_MEM_Free(pTextInfo);
+}
+
+
+void SMS_PDUMode_Read(u32 nIndex)
+{
+    s32 iResult;
+    ST_RIL_SMS_PDUInfo *pPDUInfo = NULL;
+
+    pPDUInfo = Ql_MEM_Alloc(sizeof(ST_RIL_SMS_PDUInfo));
+    if (NULL == pPDUInfo)
+    {
+        return;
+    }
+
+    iResult = RIL_SMS_ReadSMS_PDU(nIndex, pPDUInfo);
+    if (RIL_AT_SUCCESS != iResult)
+    {
+        Ql_MEM_Free(pPDUInfo);
+        APP_DEBUG("< Fail to read PDU SMS, cause:%d >\r\n", iResult);
+        return;
+    }
+
+    do
+    {
+        if (RIL_SMS_STATUS_TYPE_INVALID == (pPDUInfo->status))
+        {
+            APP_DEBUG("<-- SMS[index=%d] doesn't exist -->\r\n", nIndex);
+            break;
+        }
+
+        APP_DEBUG("<-- Send Text SMS[index=%d] successfully -->\r\n", nIndex);
+        APP_DEBUG("status:%u,data length:%u\r\n", (pPDUInfo->status), (pPDUInfo->length));
+        APP_DEBUG("data = %s\r\n",(pPDUInfo->data));
+    } while(0);
+
+    Ql_MEM_Free(pPDUInfo);
+}
+
+void SMS_PDUMode_Send(void)
+{
+    s32 iResult;
+    u32 nMsgRef;
+    char pduStr[] = "1234923asdf";
+    iResult = RIL_SMS_SendSMS_PDU(pduStr, sizeof(pduStr), &nMsgRef);
+    if (RIL_AT_SUCCESS != iResult)
+    {
+        APP_DEBUG("< Fail to send PDU SMS, cause:%d >\r\n", iResult);
+        return;
+    }
+    APP_DEBUG("< Send PDU SMS successfully, MsgRef:%u >\r\n", nMsgRef);
+
+}
+
+/*****************************************************************************
+ * FUNCTION
+ *  Hdlr_RecvNewSMS
+ *
+ * DESCRIPTION
+ *  The handler function of new received SMS.
+ *
+ * PARAMETERS
+ *  <nIndex>     The SMS index in storage,it starts from 1
+ *  <bAutoReply> TRUE: The module should reply a SMS to the sender;
+ *               FALSE: The module only read this SMS.
+ *
+ * RETURNS
+ *  VOID
+ *
+ * NOTE
+ *  1. This is an internal function
+ *****************************************************************************/
+void Hdlr_RecvNewSMS(u32 nIndex, bool bAutoReply)
+{
+    s32 iResult = 0;
+    u32 uMsgRef = 0;
+    ST_RIL_SMS_TextInfo *pTextInfo = NULL;
+    ST_RIL_SMS_DeliverParam *pDeliverTextInfo = NULL;
+    char aPhNum[RIL_SMS_PHONE_NUMBER_MAX_LEN] = {0,};
+    const char aReplyCon[] = {"Module has received SMS."};
+    bool bResult = FALSE;
+
+    pTextInfo = Ql_MEM_Alloc(sizeof(ST_RIL_SMS_TextInfo));
+    if (NULL == pTextInfo)
+    {
+        APP_DEBUG("%s/%d:Ql_MEM_Alloc FAIL! size:%u\r\n", sizeof(ST_RIL_SMS_TextInfo), __func__, __LINE__);
+        return;
+    }
+    Ql_memset(pTextInfo, 0x00, sizeof(ST_RIL_SMS_TextInfo));
+    iResult = RIL_SMS_ReadSMS_Text(nIndex, LIB_SMS_CHARSET_GSM, pTextInfo);
+    if (iResult != RIL_AT_SUCCESS)
+    {
+        Ql_MEM_Free(pTextInfo);
+        APP_DEBUG("Fail to read text SMS[%d], cause:%d\r\n", nIndex, iResult);
+        return;
+    }
+
+    if ((LIB_SMS_PDU_TYPE_DELIVER != (pTextInfo->type)) || (RIL_SMS_STATUS_TYPE_INVALID == (pTextInfo->status)))
+    {
+        Ql_MEM_Free(pTextInfo);
+        APP_DEBUG("WARNING: NOT a new received SMS.\r\n");
+        return;
+    }
+
+    pDeliverTextInfo = &((pTextInfo->param).deliverParam);
+
+    if(TRUE == pDeliverTextInfo->conPres)  //Receive CON-SMS segment
+    {
+        s8 iBufIdx = 0;
+        u8 uSeg = 0;
+        u16 uConLen = 0;
+
+        iBufIdx = ConSMSBuf_GetIndex(g_asConSMSBuf,CON_SMS_BUF_MAX_CNT,&(pDeliverTextInfo->con));
+        if(-1 == iBufIdx)
+        {
+            APP_DEBUG("Enter Hdlr_RecvNewSMS,WARNING! ConSMSBuf_GetIndex FAIL! Show this CON-SMS-SEG directly!\r\n");
+
+            APP_DEBUG(
+                "status:%u,type:%u,alpha:%u,sca:%s,oa:%s,scts:%s,data length:%u,cp:1,cy:%d,cr:%d,ct:%d,cs:%d\r\n",
+                    (pTextInfo->status),
+                    (pTextInfo->type),
+                    (pDeliverTextInfo->alpha),
+                    (pTextInfo->sca),
+                    (pDeliverTextInfo->oa),
+                    (pDeliverTextInfo->scts),
+                    (pDeliverTextInfo->length),
+                    pDeliverTextInfo->con.msgType,
+                    pDeliverTextInfo->con.msgRef,
+                    pDeliverTextInfo->con.msgTot,
+                    pDeliverTextInfo->con.msgSeg
+            );
+            APP_DEBUG("data = %s\r\n",(pDeliverTextInfo->data));
+
+            Ql_MEM_Free(pTextInfo);
+
+            return;
+        }
+
+        bResult = ConSMSBuf_AddSeg(
+                    g_asConSMSBuf,
+                    CON_SMS_BUF_MAX_CNT,
+                    iBufIdx,
+                    &(pDeliverTextInfo->con),
+                    (pDeliverTextInfo->data),
+                    (pDeliverTextInfo->length)
+        );
+        if(FALSE == bResult)
+        {
+            APP_DEBUG("Enter Hdlr_RecvNewSMS,WARNING! ConSMSBuf_AddSeg FAIL! Show this CON-SMS-SEG directly!\r\n");
+
+            APP_DEBUG(
+                "status:%u,type:%u,alpha:%u,sca:%s,oa:%s,scts:%s,data length:%u,cp:1,cy:%d,cr:%d,ct:%d,cs:%d\r\n",
+                (pTextInfo->status),
+                (pTextInfo->type),
+                (pDeliverTextInfo->alpha),
+                (pTextInfo->sca),
+                (pDeliverTextInfo->oa),
+                (pDeliverTextInfo->scts),
+                (pDeliverTextInfo->length),
+                pDeliverTextInfo->con.msgType,
+                pDeliverTextInfo->con.msgRef,
+                pDeliverTextInfo->con.msgTot,
+                pDeliverTextInfo->con.msgSeg
+            );
+            APP_DEBUG("data = %s\r\n",(pDeliverTextInfo->data));
+
+            Ql_MEM_Free(pTextInfo);
+
+            return;
+        }
+
+        bResult = ConSMSBuf_IsIntact(
+                    g_asConSMSBuf,
+                    CON_SMS_BUF_MAX_CNT,
+                    iBufIdx,
+                    &(pDeliverTextInfo->con)
+        );
+        if(FALSE == bResult)
+        {
+            APP_DEBUG(
+                "Enter Hdlr_RecvNewSMS,WARNING! ConSMSBuf_IsIntact FAIL! Waiting. cp:1,cy:%d,cr:%d,ct:%d,cs:%d\r\n",
+                pDeliverTextInfo->con.msgType,
+                pDeliverTextInfo->con.msgRef,
+                pDeliverTextInfo->con.msgTot,
+                pDeliverTextInfo->con.msgSeg
+            );
+
+            Ql_MEM_Free(pTextInfo);
+
+            return;
+        }
+
+        //Show the CON-SMS
+        APP_DEBUG(
+            "status:%u,type:%u,alpha:%u,sca:%s,oa:%s,scts:%s",
+            (pTextInfo->status),
+            (pTextInfo->type),
+            (pDeliverTextInfo->alpha),
+            (pTextInfo->sca),
+            (pDeliverTextInfo->oa),
+            (pDeliverTextInfo->scts)
+        );
+
+        uConLen = 0;
+        for(uSeg = 1; uSeg <= pDeliverTextInfo->con.msgTot; uSeg++)
+        {
+            uConLen += g_asConSMSBuf[iBufIdx].asSeg[uSeg-1].uLen;
+        }
+
+        APP_DEBUG(",data length:%u",uConLen);
+        APP_DEBUG("\r\n"); //Print CR LF
+
+        for(uSeg = 1; uSeg <= pDeliverTextInfo->con.msgTot; uSeg++)
+        {
+            APP_DEBUG("data = %s ,len = %d",
+                g_asConSMSBuf[iBufIdx].asSeg[uSeg-1].aData,
+                g_asConSMSBuf[iBufIdx].asSeg[uSeg-1].uLen
+            );
+        }
+
+        APP_DEBUG("\r\n"); //Print CR LF
+
+        //Reset CON-SMS context
+        bResult = ConSMSBuf_ResetCtx(g_asConSMSBuf,CON_SMS_BUF_MAX_CNT,iBufIdx);
+        if(FALSE == bResult)
+        {
+            APP_DEBUG("Enter Hdlr_RecvNewSMS,WARNING! ConSMSBuf_ResetCtx FAIL! iBufIdx:%d\r\n",iBufIdx);
+        }
+
+        Ql_MEM_Free(pTextInfo);
+
+        return;
+    }
+
+    APP_DEBUG("<-- RIL_SMS_ReadSMS_Text OK. eCharSet:LIB_SMS_CHARSET_GSM,nIndex:%u -->\r\n",nIndex);
+    APP_DEBUG("status:%u,type:%u,alpha:%u,sca:%s,oa:%s,scts:%s,data length:%u\r\n",
+        pTextInfo->status,
+        pTextInfo->type,
+        pDeliverTextInfo->alpha,
+        pTextInfo->sca,
+        pDeliverTextInfo->oa,
+        pDeliverTextInfo->scts,
+        pDeliverTextInfo->length);
+    APP_DEBUG("data = %s\r\n",(pDeliverTextInfo->data));
+
+    Ql_strcpy(aPhNum, pDeliverTextInfo->oa);
+    Ql_MEM_Free(pTextInfo);
+
+    if (bAutoReply)
+    {
+        if (!Ql_strstr(aPhNum, "10086"))  // Not reply SMS from operator
+        {
+            APP_DEBUG("<-- Replying SMS... -->\r\n");
+            iResult = RIL_SMS_SendSMS_Text(aPhNum, Ql_strlen(aPhNum),LIB_SMS_CHARSET_GSM,(u8*)aReplyCon,Ql_strlen(aReplyCon),&uMsgRef);
+            if (iResult != RIL_AT_SUCCESS)
+            {
+                APP_DEBUG("RIL_SMS_SendSMS_Text FAIL! iResult:%u\r\n",iResult);
+                return;
+            }
+            APP_DEBUG("<-- RIL_SMS_SendTextSMS OK. uMsgRef:%d -->\r\n", uMsgRef);
+        }
+    }
+    return;
+}
+
