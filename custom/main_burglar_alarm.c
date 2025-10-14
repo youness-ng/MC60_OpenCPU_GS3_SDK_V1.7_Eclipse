@@ -139,15 +139,9 @@ void proc_main_task(s32 iTaskID)
 						}
 						else
 						{
-//							bool result = SendSMS(Text_FA, OWNER_PHONE_NUMBER, LNG_FA);
-							if (SendSMS(Text_FA, OWNER_PHONE_NUMBER, LNG_FA))
-							{
-							    APP_DEBUG("Message delivered.\r\n");
-							}
-							else
-							{
-							    APP_DEBUG("Failed to send message.\r\n");
-							}
+//							APP_DEBUG(SendSMS(Text_FA, OWNER_PHONE_NUMBER, LNG_FA)
+//									? "Message delivered.\r\n"
+//									: "Failed to send message.\r\n");
 						}
 					}
 					break;
@@ -185,8 +179,21 @@ void proc_main_task(s32 iTaskID)
 
             case URC_NEW_SMS_IND:
                 {
-                    APP_DEBUG("\r\n<-- New SMS Arrives: index=%d\r\n", taskMsg.param2);
-                    Hdlr_RecvNewSMS((taskMsg.param2), FALSE);
+//                    APP_DEBUG("\r\n<-- New SMS Arrives: index=%d\r\n", taskMsg.param2);
+//                    Hdlr_RecvNewSMS((taskMsg.param2), FALSE);
+
+                    u32 smsIndex = 0;
+                    SmsData extractedSms;
+                    if(GetSMSDetails((taskMsg.param2), &extractedSms, TRUE)){
+
+						APP_DEBUG("=== Start ===\r\n");
+						APP_DEBUG("senderNumber: %s\r\n", extractedSms.senderNumber);
+						APP_DEBUG("dateTime: %s\r\n", extractedSms.dateTime);
+						APP_DEBUG("message: %s\r\n", extractedSms.message);
+						APP_DEBUG("len: %d\r\n", Ql_strlen(extractedSms.message));
+						APP_DEBUG("=== End ===\r\n\r\n");
+                    }
+
                     break;
                 }
 

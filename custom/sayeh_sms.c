@@ -14,181 +14,21 @@
 ///***********************************************************************
 // * GLOBAL DATA DEFINITIONS
 //************************************************************************/
-u8 Text[] = "Hello from MC60! sms1 sms1 sms1 sms1  sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms2 sms2 sms2 sms2  sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 END";
+char Text[] = "Hello from MC60! sms1 sms1 sms1 sms1  sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms2 sms2 sms2 sms2  sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 END";
 
-u8 Text_FA[] = "06330644062706450020062706CC06460020062A0633062A002006280631062706CC0020062706310633062706440020067E06CC062706450647062706CC00200637064806440627064606CC0020064106270631063306CC00200628062700200645062706980648064400200645062E0627062806310627062A06CC0020004D004300360030002006270633062A002E0020062706CC06460020062A0627062806390020062F06310020062F0632062F06AF06CC06310020064800200631062F06CC06270628002006270645062706A9064600200633062706CC0647002006270633062A06410627062F06470020062E064806270647062F00200634062F002006480020062706CC0646002006CC06A900200645062A06460020062706320645062706CC063406CC002006270633062A002E";
+//char Text_FA[] = "06330644062706450020062706CC06460020062A0633062A002006280631062706CC0020062706310633062706440020067E06CC062706450647062706CC00200637064806440627064606CC0020064106270631063306CC00200628062700200645062706980648064400200645062E0627062806310627062A06CC0020004D004300360030002006270633062A002E0020062706CC06460020062A0627062806390020062F06310020062F0632062F06AF06CC06310020064800200631062F06CC06270628002006270645062706A9064600200633062706CC0647002006270633062A06410627062F06470020062E064806270647062F00200634062F002006480020062706CC0646002006CC06A900200645062A06460020062706320645062706CC063406CC002006270633062A002E";
+char Text_FA[] = "06330644062706450020002D0020062F0633062A06AF062706470020063106480634064600200634062F002E";
 
 ConSMSStruct g_asConSMSBuf[CON_SMS_BUF_MAX_CNT];
 
+const int g_allowedNumbersCount = 2;
+const char* g_allowedNumbers[] = {
+    "+989379315072",
+    "+989379315072"
+};
 
-/******************************************************************************
- * FUNCTION
- *  SendSMS
- *
- * DESCRIPTION
- *  Sends an SMS to the specified phone number with the given message.
- *  Supports both GSM (English) and UCS2 (Unicode/Farsi) encoding.
- *  Automatically handles long messages by splitting into multiple segments.
- *
- * PARAMETERS
- *  phoneNumber : Destination phone number (e.g., "+98937XXXXXXX")
- *  message     : Text message to send
- *  isUnicode   : TRUE for Unicode/Farsi messages, FALSE for GSM/English
- *
- * RETURNS
- *  TRUE  : SMS sent successfully
- *  FALSE : Failed to send SMS
- ******************************************************************************/
-
-bool SendSMS(const char* message, const char* phoneNumber, LanguageSetEnum Language)
-{
-    // Configuration constants
-    const u16 SINGLE_SMS_MAX_LEN_GSM = 160;
-    const u16 SINGLE_SMS_MAX_LEN_UNICODE = 70;
-    const u16 SEGMENT_MAX_LEN_GSM = 153;
-    const u16 SEGMENT_MAX_LEN_UNICODE = 268;
-
-    // Set parameters based on encoding type
-    u16 singleSmsMaxLen = Language == LNG_EN ? SINGLE_SMS_MAX_LEN_GSM : SINGLE_SMS_MAX_LEN_UNICODE;
-    u8 charset = Language == LNG_EN ? LIB_SMS_CHARSET_GSM : LIB_SMS_CHARSET_UCS2;
-    u16 segmentMaxLen = Language == LNG_EN ? SEGMENT_MAX_LEN_GSM : SEGMENT_MAX_LEN_UNICODE;
-
-    // Input validation
-    if (phoneNumber == NULL || message == NULL)
-    {
-        APP_DEBUG("<-- SendSMS: Invalid input parameters -->\r\n");
-        return FALSE;
-    }
-
-    u16 messageLength = Ql_strlen(message);
-    if (messageLength == 0)
-    {
-        APP_DEBUG("<-- SendSMS: Empty message -->\r\n");
-        return FALSE;
-    }
-
-    s32 operationResult;
-    u32 messageReference;
-
-    APP_DEBUG("<-- Sending SMS to %s (length=%d, unicode=%d) -->\r\n",
-              phoneNumber, messageLength, Language);
-
-    // Single segment SMS (short message)
-    if (messageLength <= singleSmsMaxLen)
-    {
-        operationResult = RIL_SMS_SendSMS_Text(
-            (char*)phoneNumber,
-            Ql_strlen(phoneNumber),
-            charset,
-            (u8*)message,
-            messageLength,
-            &messageReference
-        );
-
-        if (operationResult == RIL_AT_SUCCESS)
-        {
-            APP_DEBUG("<-- SMS sent successfully! Message Reference: %u -->\r\n", messageReference);
-            return TRUE;
-        }
-        else
-        {
-            APP_DEBUG("<-- SMS send failed! Error code: %d -->\r\n", operationResult);
-            return FALSE;
-        }
-    }
-
-    // Multi-segment SMS (long message)
-    u8 totalSegments = (messageLength + segmentMaxLen - 1) / segmentMaxLen;
-    u8 concatenatedMsgRef = 0x01; //isUnicode ? 53 : 52; // Different references for Unicode vs GSM
-
-    ST_RIL_SMS_SendExt sendExtension;
-    Ql_memset(&sendExtension, 0, sizeof(sendExtension));
-    sendExtension.conPres = TRUE;
-    sendExtension.con.msgType = 0xFF;
-    sendExtension.con.msgRef = concatenatedMsgRef;
-    sendExtension.con.msgTot = totalSegments;
-
-    APP_DEBUG("<-- Long SMS detected: %d segments required, message reference: %d -->\r\n",
-              totalSegments, concatenatedMsgRef);
-
-    const char* currentSegmentStart = message;
-    u16 remainingLength = messageLength;
-
-    for (u8 currentSegment = 1; currentSegment <= totalSegments; currentSegment++)
-    {
-        // Calculate current segment length
-        u16 currentSegmentLength = (remainingLength > segmentMaxLen) ? segmentMaxLen : remainingLength;
-        sendExtension.con.msgSeg = currentSegment;
-
-        // Retry mechanism (3 attempts with delay)
-        bool sendSuccessful = FALSE;
-        u8 attemptCount = 0;
-        const u8 MAX_ATTEMPTS = 3;
-        const u32 RETRY_DELAY_MS = 3000;
-
-        do
-        {
-            operationResult = RIL_SMS_SendSMS_Text_Ext(
-                (char*)phoneNumber,
-                Ql_strlen(phoneNumber),
-                charset,
-                (char*)currentSegmentStart,
-                currentSegmentLength,
-                &messageReference,
-                &sendExtension
-            );
-
-            if (operationResult != RIL_AT_SUCCESS)
-            {
-                APP_DEBUG("<-- Segment %d/%d send failed! Error: %d, attempt %d/%d -->\r\n",
-                         currentSegment, totalSegments, operationResult,
-                         attemptCount + 1, MAX_ATTEMPTS);
-//                Ql_Sleep(RETRY_DELAY_MS);
-                attemptCount++;
-            }
-            else
-            {
-                sendSuccessful = TRUE;
-                break;
-            }
-        } while (attemptCount < MAX_ATTEMPTS);
-
-        if (!sendSuccessful)
-        {
-            APP_DEBUG("<-- Failed to send segment %d after %d attempts -->\r\n",
-                     currentSegment, MAX_ATTEMPTS);
-            return FALSE;
-        }
-
-        APP_DEBUG("<-- Segment %d/%d sent successfully (Reference: %u, Length: %d) -->\r\n",
-                 currentSegment, totalSegments, messageReference, currentSegmentLength);
-
-        // Move to next segment
-        currentSegmentStart += currentSegmentLength;
-        remainingLength -= currentSegmentLength;
-
-//        // Optional: Small delay between segments
-//        if (currentSegment < totalSegments)
-//        {
-//            Ql_Sleep(300);
-//        }
-    }
-
-    APP_DEBUG("<-- All %d segments sent successfully -->\r\n", totalSegments);
-    return TRUE;
-}
-
-//ارسال پیامک انگلیسی
-void SMS_Send_ascii(char* strTextMsg, char* strPhNum)
-{
-	SendSMS(strTextMsg, strPhNum, LNG_EN);
-}
-
-//ارسال پیامک فارسی
-void SMS_Send_unicode(char* strTextMsg, char* strPhNum)
-{
-	SendSMS(strTextMsg, strPhNum, LNG_FA);
-}
+char Password_2nd[] = "12345 ";
+char Password_2nd_Unicode[] = "003100320033003400350020";
 
 /*****************************************************************************
  * FUNCTION
@@ -804,4 +644,483 @@ void Hdlr_RecvNewSMS(u32 nIndex, bool bAutoReply)
     }
     return;
 }
+
+
+//=====================================================================================
+// My code
+//=====================================================================================
+
+
+
+
+/******************************************************************************
+ * FUNCTION
+ *  SendSMS
+ *
+ * DESCRIPTION
+ *  Sends an SMS to the specified phone number with the given message.
+ *  Supports both GSM (English) and UCS2 (Unicode/Farsi) encoding.
+ *  Automatically handles long messages by splitting into multiple segments.
+ *
+ * PARAMETERS
+ *  phoneNumber : Destination phone number (e.g., "+98937XXXXXXX")
+ *  message     : Text message to send
+ *  isUnicode   : TRUE for Unicode/Farsi messages, FALSE for GSM/English
+ *
+ * RETURNS
+ *  TRUE  : SMS sent successfully
+ *  FALSE : Failed to send SMS
+ ******************************************************************************/
+
+bool SendSMS(const char* message, const char* phoneNumber, LanguageSetEnum Language)
+{
+    // Configuration constants
+    const u16 SINGLE_SMS_MAX_LEN_GSM = 160;
+    const u16 SINGLE_SMS_MAX_LEN_UNICODE = 70;
+    const u16 SEGMENT_MAX_LEN_GSM = 153;
+    const u16 SEGMENT_MAX_LEN_UNICODE = 268;
+
+    // Set parameters based on encoding type
+    u16 singleSmsMaxLen = Language == LNG_EN ? SINGLE_SMS_MAX_LEN_GSM : SINGLE_SMS_MAX_LEN_UNICODE;
+    u8 charset = Language == LNG_EN ? LIB_SMS_CHARSET_GSM : LIB_SMS_CHARSET_UCS2;
+    u16 segmentMaxLen = Language == LNG_EN ? SEGMENT_MAX_LEN_GSM : SEGMENT_MAX_LEN_UNICODE;
+
+    // Input validation
+    if (phoneNumber == NULL || message == NULL)
+    {
+        APP_DEBUG("<-- SendSMS: Invalid input parameters -->\r\n");
+        return FALSE;
+    }
+
+    u16 messageLength = Ql_strlen(message);
+    if (messageLength == 0)
+    {
+        APP_DEBUG("<-- SendSMS: Empty message -->\r\n");
+        return FALSE;
+    }
+
+    s32 operationResult;
+    u32 messageReference;
+
+    APP_DEBUG("<-- Sending SMS to %s (length=%d, unicode=%d) -->\r\n",
+              phoneNumber, messageLength, Language);
+
+    // Single segment SMS (short message)
+    if (messageLength <= singleSmsMaxLen)
+    {
+        operationResult = RIL_SMS_SendSMS_Text(
+            (char*)phoneNumber,
+            Ql_strlen(phoneNumber),
+            charset,
+            (u8*)message,
+            messageLength,
+            &messageReference
+        );
+
+        if (operationResult == RIL_AT_SUCCESS)
+        {
+            APP_DEBUG("<-- SMS sent successfully! Message Reference: %u -->\r\n", messageReference);
+            return TRUE;
+        }
+        else
+        {
+            APP_DEBUG("<-- SMS send failed! Error code: %d -->\r\n", operationResult);
+            return FALSE;
+        }
+    }
+
+    // Multi-segment SMS (long message)
+    u8 totalSegments = (messageLength + segmentMaxLen - 1) / segmentMaxLen;
+    u8 concatenatedMsgRef = 0x01; //isUnicode ? 53 : 52; // Different references for Unicode vs GSM
+
+    ST_RIL_SMS_SendExt sendExtension;
+    Ql_memset(&sendExtension, 0, sizeof(sendExtension));
+    sendExtension.conPres = TRUE;
+    sendExtension.con.msgType = 0xFF;
+    sendExtension.con.msgRef = concatenatedMsgRef;
+    sendExtension.con.msgTot = totalSegments;
+
+    APP_DEBUG("<-- Long SMS detected: %d segments required, message reference: %d -->\r\n",
+              totalSegments, concatenatedMsgRef);
+
+    const char* currentSegmentStart = message;
+    u16 remainingLength = messageLength;
+
+    for (u8 currentSegment = 1; currentSegment <= totalSegments; currentSegment++)
+    {
+        // Calculate current segment length
+        u16 currentSegmentLength = (remainingLength > segmentMaxLen) ? segmentMaxLen : remainingLength;
+        sendExtension.con.msgSeg = currentSegment;
+
+        // Retry mechanism (3 attempts with delay)
+        bool sendSuccessful = FALSE;
+        u8 attemptCount = 0;
+        const u8 MAX_ATTEMPTS = 3;
+        const u32 RETRY_DELAY_MS = 3000;
+
+        do
+        {
+            operationResult = RIL_SMS_SendSMS_Text_Ext(
+                (char*)phoneNumber,
+                Ql_strlen(phoneNumber),
+                charset,
+                (char*)currentSegmentStart,
+                currentSegmentLength,
+                &messageReference,
+                &sendExtension
+            );
+
+            if (operationResult != RIL_AT_SUCCESS)
+            {
+                APP_DEBUG("<-- Segment %d/%d send failed! Error: %d, attempt %d/%d -->\r\n",
+                         currentSegment, totalSegments, operationResult,
+                         attemptCount + 1, MAX_ATTEMPTS);
+//                Ql_Sleep(RETRY_DELAY_MS);
+                attemptCount++;
+            }
+            else
+            {
+                sendSuccessful = TRUE;
+                break;
+            }
+        } while (attemptCount < MAX_ATTEMPTS);
+
+        if (!sendSuccessful)
+        {
+            APP_DEBUG("<-- Failed to send segment %d after %d attempts -->\r\n",
+                     currentSegment, MAX_ATTEMPTS);
+            return FALSE;
+        }
+
+        APP_DEBUG("<-- Segment %d/%d sent successfully (Reference: %u, Length: %d) -->\r\n",
+                 currentSegment, totalSegments, messageReference, currentSegmentLength);
+
+        // Move to next segment
+        currentSegmentStart += currentSegmentLength;
+        remainingLength -= currentSegmentLength;
+
+//        // Optional: Small delay between segments
+//        if (currentSegment < totalSegments)
+//        {
+//            Ql_Sleep(300);
+//        }
+    }
+
+    APP_DEBUG("<-- All %d segments sent successfully -->\r\n", totalSegments);
+    return TRUE;
+}
+
+// Send English SMS message using GSM 7-bit encoding
+void SMS_Send_ascii(char* strTextMsg, char* strPhNum)
+{
+	SendSMS(strTextMsg, strPhNum, LNG_EN);
+}
+
+// Send Persian SMS message using UCS-2 Unicode encoding
+void SMS_Send_unicode(char* strTextMsg, char* strPhNum)
+{
+	SendSMS(strTextMsg, strPhNum, LNG_FA);
+}
+
+
+/******************************************************************************
+ * FUNCTION
+ *  IsNumberAllowed
+ *
+ * DESCRIPTION
+ *  Checks if the provided phone number is in the allowed numbers list
+ *  Performs partial matching to handle different number formats
+ *
+ * PARAMETERS
+ *  phoneNumber : Phone number string to check against allowed list
+ *
+ * RETURNS
+ *  TRUE  : Number is in allowed list
+ *  FALSE : Number is not in allowed list or input is NULL
+ ******************************************************************************/
+bool IsNumberAllowed(const char* phoneNumber)
+{
+    // Validate input parameter
+    if(phoneNumber == NULL) return false;
+
+    // Iterate through all allowed numbers and check for partial match
+    for(int i = 0; i < g_allowedNumbersCount; i++) {
+        if(Ql_strstr(phoneNumber, g_allowedNumbers[i]) != NULL) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/******************************************************************************
+ * FUNCTION
+ *  GetSMSDetails
+ *
+ * DESCRIPTION
+ *  Comprehensive SMS extraction function that reads SMS from device storage
+ *  and parses it into structured data. The function handles:
+ *  - Regular single-part SMS messages
+ *  - Multi-part concatenated SMS (CON-SMS) with automatic reassembly
+ *  - Both GSM 7-bit and UCS-2 encoding detection
+ *  - Sender information, message content, and timestamp extraction
+ *  - Phone number filtering to accept only authorized senders
+ *  - Fast exit for unauthorized numbers to optimize performance
+ *
+ * PARAMETERS
+ *  nIndex        : Zero-based index of SMS in device storage (0, 1, 2, ...)
+ *  pSmsData      : Pointer to pre-allocated SmsData structure for output
+ *  filterNumbers : Boolean flag to enable number filtering
+ *                  TRUE  : Process only SMS from allowed numbers
+ *                  FALSE : Process SMS from any number
+ *
+ * RETURNS
+ *  TRUE  : Operation completed successfully
+ *          Check pSmsData->isValid to verify extracted data quality:
+ *            - TRUE: Complete and valid SMS data extracted
+ *            - FALSE: Partial data (in case of incomplete concatenated SMS)
+ *  FALSE : Critical failure in SMS reading or processing
+ *          Possible reasons:
+ *            - Invalid storage index
+ *            - Memory allocation failure
+ *            - SMS is not a new delivered message
+ *            - SMS from unauthorized number (when filtering enabled)
+ *            - Incomplete concatenated SMS segments
+ *
+ * NOTES
+ *  - Number filtering provides immediate exit for unauthorized senders
+ *  - Concatenated SMS requires all segments for complete message assembly
+ *  - Function allocates dynamic memory internally; proper cleanup is handled
+ *  - Debug information is logged via APP_DEBUG for troubleshooting
+ ******************************************************************************/
+bool GetSMSDetails(u32 nIndex, SmsData *pSmsData, bool filterNumbers)
+{
+    s32 iResult = 0;
+    u32 uMsgRef = 0;
+    ST_RIL_SMS_TextInfo *pTextInfo = NULL;
+    ST_RIL_SMS_DeliverParam *pDeliverTextInfo = NULL;
+    char aPhNum[RIL_SMS_PHONE_NUMBER_MAX_LEN] = {0,};
+    const char aReplyCon[] = {"Module has received SMS."};
+    bool bResult = FALSE;
+
+    // Initialize output structure with default values
+    if (pSmsData != NULL) {
+        Ql_memset(pSmsData, 0, sizeof(SmsData));
+        pSmsData->isValid = false;
+    }
+
+    // Allocate memory for SMS text information structure
+    pTextInfo = Ql_MEM_Alloc(sizeof(ST_RIL_SMS_TextInfo));
+    if (NULL == pTextInfo)
+    {
+        APP_DEBUG("%s/%d:Ql_MEM_Alloc FAIL! size:%u\r\n", __func__, __LINE__, sizeof(ST_RIL_SMS_TextInfo));
+        return false;
+    }
+
+    // Read SMS text content using GSM character set
+    Ql_memset(pTextInfo, 0x00, sizeof(ST_RIL_SMS_TextInfo));
+    iResult = RIL_SMS_ReadSMS_Text(nIndex, LIB_SMS_CHARSET_GSM, pTextInfo);
+    if (iResult != RIL_AT_SUCCESS)
+    {
+        Ql_MEM_Free(pTextInfo);
+        APP_DEBUG("Fail to read text SMS[%d], cause:%d\r\n", nIndex, iResult);
+        return false;
+    }
+
+    // Verify this is a new delivered SMS (not sent or draft message)
+    if ((LIB_SMS_PDU_TYPE_DELIVER != (pTextInfo->type)) || (RIL_SMS_STATUS_TYPE_INVALID == (pTextInfo->status)))
+    {
+        Ql_MEM_Free(pTextInfo);
+        APP_DEBUG("WARNING: NOT a new received SMS.\r\n");
+        return false;
+    }
+
+    // Extract deliver parameters from SMS structure
+    pDeliverTextInfo = &((pTextInfo->param).deliverParam);
+
+    // FAST EXIT: Immediately reject unauthorized numbers when filtering is enabled
+    // This optimization prevents unnecessary processing of unwanted SMS
+    if (filterNumbers && !IsNumberAllowed(pDeliverTextInfo->oa)
+        && Ql_strncmp(pDeliverTextInfo->data, Password_2nd, Ql_strlen(Password_2nd))
+        && Ql_strncmp(pDeliverTextInfo->data, Password_2nd_Unicode, Ql_strlen(Password_2nd_Unicode)))
+    {
+        APP_DEBUG("BLOCKED: SMS from unauthorized number: %s\r\n", pDeliverTextInfo->oa);
+        Ql_MEM_Free(pTextInfo);
+        return false;
+    }
+
+    // Handle concatenated SMS (multi-part messages)
+    if(TRUE == pDeliverTextInfo->conPres)  //Receive CON-SMS segment
+    {
+        s8 iBufIdx = 0;
+        u8 uSeg = 0;
+        u16 uConLen = 0;
+        char combinedMessage[RIL_SMS_TEXT_DATA_MAX_LEN] = {0};
+
+        // Find buffer index for this concatenated SMS sequence
+        iBufIdx = ConSMSBuf_GetIndex(g_asConSMSBuf,CON_SMS_BUF_MAX_CNT,&(pDeliverTextInfo->con));
+        if(-1 == iBufIdx)
+        {
+            APP_DEBUG("Enter Hdlr_RecvNewSMS,WARNING! ConSMSBuf_GetIndex FAIL! Show this CON-SMS-SEG directly!\r\n");
+
+            // Fill output structure with available segment data (incomplete message)
+            if (pSmsData != NULL) {
+                Ql_strcpy(pSmsData->message, pDeliverTextInfo->data);
+                Ql_strcpy(pSmsData->senderNumber, pDeliverTextInfo->oa);
+                Ql_strcpy(pSmsData->dateTime, pDeliverTextInfo->scts);
+                pSmsData->isValid = true;
+            }
+
+            // Log detailed SMS segment information for debugging
+            APP_DEBUG(
+                "status:%u,type:%u,alpha:%u,sca:%s,oa:%s,scts:%s,data length:%u,cp:1,cy:%d,cr:%d,ct:%d,cs:%d\r\n",
+                    (pTextInfo->status),
+                    (pTextInfo->type),
+                    (pDeliverTextInfo->alpha),
+                    (pTextInfo->sca),
+                    (pDeliverTextInfo->oa),
+                    (pDeliverTextInfo->scts),
+                    (pDeliverTextInfo->length),
+                    pDeliverTextInfo->con.msgType,
+                    pDeliverTextInfo->con.msgRef,
+                    pDeliverTextInfo->con.msgTot,
+                    pDeliverTextInfo->con.msgSeg
+            );
+            APP_DEBUG("data = %s\r\n",(pDeliverTextInfo->data));
+
+            Ql_MEM_Free(pTextInfo);
+            return true; // Valid information extracted but message is incomplete
+        }
+
+        // Add current segment to concatenated SMS buffer
+        bResult = ConSMSBuf_AddSeg(
+                    g_asConSMSBuf,
+                    CON_SMS_BUF_MAX_CNT,
+                    iBufIdx,
+                    &(pDeliverTextInfo->con),
+                    (pDeliverTextInfo->data),
+                    (pDeliverTextInfo->length)
+        );
+        if(FALSE == bResult)
+        {
+            APP_DEBUG("Enter Hdlr_RecvNewSMS,WARNING! ConSMSBuf_AddSeg FAIL! Show this CON-SMS-SEG directly!\r\n");
+
+            // Store available segment data in output structure
+            if (pSmsData != NULL) {
+                Ql_strcpy(pSmsData->message, pDeliverTextInfo->data);
+                Ql_strcpy(pSmsData->senderNumber, pDeliverTextInfo->oa);
+                Ql_strcpy(pSmsData->dateTime, pDeliverTextInfo->scts);
+                pSmsData->isValid = true;
+            }
+
+            // Log segment details for debugging purposes
+            APP_DEBUG(
+                "status:%u,type:%u,alpha:%u,sca:%s,oa:%s,scts:%s,data length:%u,cp:1,cy:%d,cr:%d,ct:%d,cs:%d\r\n",
+                (pTextInfo->status),
+                (pTextInfo->type),
+                (pDeliverTextInfo->alpha),
+                (pTextInfo->sca),
+                (pDeliverTextInfo->oa),
+                (pDeliverTextInfo->scts),
+                (pDeliverTextInfo->length),
+                pDeliverTextInfo->con.msgType,
+                pDeliverTextInfo->con.msgRef,
+                pDeliverTextInfo->con.msgTot,
+                pDeliverTextInfo->con.msgSeg
+            );
+            APP_DEBUG("data = %s\r\n",(pDeliverTextInfo->data));
+
+            Ql_MEM_Free(pTextInfo);
+            return true; // Valid segment data available but concatenation failed
+        }
+
+        // Check if all segments of concatenated SMS have been received
+        bResult = ConSMSBuf_IsIntact(
+                    g_asConSMSBuf,
+                    CON_SMS_BUF_MAX_CNT,
+                    iBufIdx,
+                    &(pDeliverTextInfo->con)
+        );
+        if(FALSE == bResult)
+        {
+            APP_DEBUG(
+                "Enter Hdlr_RecvNewSMS,WARNING! ConSMSBuf_IsIntact FAIL! Waiting. cp:1,cy:%d,cr:%d,ct:%d,cs:%d\r\n",
+                pDeliverTextInfo->con.msgType,
+                pDeliverTextInfo->con.msgRef,
+                pDeliverTextInfo->con.msgTot,
+                pDeliverTextInfo->con.msgSeg
+            );
+
+            Ql_MEM_Free(pTextInfo);
+            return false; // Concatenated SMS is incomplete, waiting for more segments
+        }
+
+        // Combine all segments into complete message
+        uConLen = 0;
+        for(uSeg = 1; uSeg <= pDeliverTextInfo->con.msgTot; uSeg++)
+        {
+            Ql_strcat(combinedMessage, g_asConSMSBuf[iBufIdx].asSeg[uSeg-1].aData);
+            uConLen += g_asConSMSBuf[iBufIdx].asSeg[uSeg-1].uLen;
+        }
+
+        // Store complete concatenated message in output structure
+        if (pSmsData != NULL) {
+            Ql_strcpy(pSmsData->message, combinedMessage);
+            Ql_strcpy(pSmsData->senderNumber, pDeliverTextInfo->oa);
+            Ql_strcpy(pSmsData->dateTime, pDeliverTextInfo->scts);
+            pSmsData->isValid = true;
+        }
+
+        // Log successful concatenated SMS reassembly
+        APP_DEBUG(
+            "status:%u,type:%u,alpha:%u,sca:%s,oa:%s,scts:%s,data length:%u",
+            (pTextInfo->status),
+            (pTextInfo->type),
+            (pDeliverTextInfo->alpha),
+            (pTextInfo->sca),
+            (pDeliverTextInfo->oa),
+            (pDeliverTextInfo->scts),
+            uConLen
+        );
+        APP_DEBUG("\r\n"); //Print CR LF
+        APP_DEBUG("data = %s\r\n", combinedMessage);
+
+        // Reset concatenated SMS context for future messages
+        bResult = ConSMSBuf_ResetCtx(g_asConSMSBuf,CON_SMS_BUF_MAX_CNT,iBufIdx);
+        if(FALSE == bResult)
+        {
+            APP_DEBUG("Enter Hdlr_RecvNewSMS,WARNING! ConSMSBuf_ResetCtx FAIL! iBufIdx:%d\r\n",iBufIdx);
+        }
+
+        Ql_MEM_Free(pTextInfo);
+        return true; // Operation completed successfully
+    }
+
+    // Handle regular single-part SMS message
+    // Store extracted data in output structure
+    if (pSmsData != NULL) {
+        Ql_strcpy(pSmsData->message, pDeliverTextInfo->data);
+        Ql_strcpy(pSmsData->senderNumber, pDeliverTextInfo->oa);
+        Ql_strcpy(pSmsData->dateTime, pDeliverTextInfo->scts);
+        pSmsData->isValid = true;
+    }
+
+    // Log successful SMS extraction details
+    APP_DEBUG("<-- RIL_SMS_ReadSMS_Text OK. eCharSet:LIB_SMS_CHARSET_GSM,nIndex:%u -->\r\n",nIndex);
+    APP_DEBUG("status:%u,type:%u,alpha:%u,sca:%s,oa:%s,scts:%s,data length:%u\r\n",
+        pTextInfo->status,
+        pTextInfo->type,
+        pDeliverTextInfo->alpha,
+        pTextInfo->sca,
+        pDeliverTextInfo->oa,
+        pDeliverTextInfo->scts,
+        pDeliverTextInfo->length);
+    APP_DEBUG("data = %s\r\n",(pDeliverTextInfo->data));
+
+    // Copy phone number for potential auto-reply functionality
+    Ql_strcpy(aPhNum, pDeliverTextInfo->oa);
+    Ql_MEM_Free(pTextInfo);
+
+    return true; // Operation completed successfully
+}
+
 
