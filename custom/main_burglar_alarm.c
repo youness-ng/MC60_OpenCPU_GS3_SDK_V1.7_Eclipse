@@ -1,24 +1,31 @@
-/*
- * main_burglar_alarm.c
-
+/**
+ * @file main_burglar_alarm.c
+ * @brief Main task implementation for burglar alarm application.
  *
- *  Created on: Sep 23, 2025
- *      Author: Naderi
+ * This file contains the main message loop that handles RIL events,
+ * SMS reception, UART commands, and system initialization.
+ *
+ * @author Naderi
+ * @date Sep 23, 2025
  */
 
 
 #define  __Burglar_Alarm__
 #ifdef __Burglar_Alarm__
 
-
 #include "main_burglar_alarm.h"
+#include "sayeh_uart.h"
 #include "sayeh_sms.h"
+#include "sayeh_ufs.h"
+//#include "sayeh_fota.h"
 
+// RIL and system headers
 #include "ril.h"
-#include "ril_util.h"
 #include "ril_sms.h"
 #include "ril_telephony.h"
 #include "ril_system.h"
+
+// Quectel OpenCPU standard libraries
 #include "ql_stdlib.h"
 #include "ql_error.h"
 #include "ql_trace.h"
@@ -26,10 +33,14 @@
 #include "ql_system.h"
 #include "ql_memory.h"
 #include "ql_timer.h"
+#include "ql_gprs.h"
+#include "ql_fs.h"
+
+// Custom configuration
+//#include "custom_feature_def.h"
+//#include "fota_main.h"
 
 #if (defined(__OCPU_RIL_SUPPORT__) && defined(__OCPU_RIL_SMS_SUPPORT__))
-
-
 
 ///***********************************************************************
 // * MACRO CONSTANT DEFINITIONS
@@ -54,26 +65,6 @@
 
 
 
-static void CallBack_UART_Hdlr(Enum_SerialPort port, Enum_UARTEventType msg, bool level, void* customizedPara)
-{
-}
-static void InitSerialPort(void)
-{
-    s32 iResult = 0;
-
-    //Register & Open UART port
-    iResult = Ql_UART_Register(UART_PORT1, CallBack_UART_Hdlr, NULL);
-    if (iResult != QL_RET_OK)
-    {
-        Ql_Debug_Trace("Fail to register UART port[%d]:%d\r\n",UART_PORT1);
-    }
-
-    iResult = Ql_UART_Open(UART_PORT1, 115200, FC_NONE);
-    if (iResult != QL_RET_OK)
-    {
-        Ql_Debug_Trace("Fail to open UART port[%d], baud rate:115200, FC_NONE\r\n", UART_PORT1);
-    }
-}
 
 /*****************************************************************************
  * FUNCTION
@@ -112,6 +103,7 @@ void proc_main_task(s32 iTaskID)
         {
         case MSG_ID_RIL_READY:
             {
+            	APP_DEBUG("<-- Ver:0.1 -->\r\n");
                 APP_DEBUG("<-- RIL is ready -->\r\n");
                 Ql_RIL_Initialize(); // MUST call this function
 
@@ -119,6 +111,10 @@ void proc_main_task(s32 iTaskID)
                 {
                     ConSMSBuf_ResetCtx(g_asConSMSBuf,CON_SMS_BUF_MAX_CNT,i);
                 }
+
+				// Load previously saved data from UFS
+				Ql_memset(array, 0, sizeof(array));
+				load_array_from_ufs(PERSISTENT_FILE, array, sizeof(array));
 
                 break;
             }
@@ -139,6 +135,7 @@ void proc_main_task(s32 iTaskID)
 						}
 						else
 						{
+							APP_DEBUG("start sms");
 							APP_DEBUG(SendSMS(Text_FA, OWNER_PHONE_NUMBER, LNG_FA)
 									? "Message delivered.\r\n"
 									: "Failed to send message.\r\n");
@@ -172,8 +169,32 @@ void proc_main_task(s32 iTaskID)
 
             case URC_COMING_CALL_IND:
                 {
-                    ST_ComingCall* pComingCall = (ST_ComingCall*)(taskMsg.param2);
-                    APP_DEBUG("\r\n<-- Coming call, number:%s, type:%d -->\r\n", pComingCall->phoneNumber, pComingCall->type);
+                    // Here, the program demonstrates how to hang up the incoming call and call back.
+                    s32 callState;
+                    ST_ComingCall* pComingCall = (ST_ComingCall*)taskMsg.param2;
+                    APP_DEBUG("<-- Coming call..., number:%s, type:%d -->\r\n", pComingCall->phoneNumber, pComingCall->type);
+
+                    // Hang up the incoming call
+                    bool ret = RIL_Telephony_Hangup();
+                    if (RIL_AT_SUCCESS == ret)
+                    {
+                        APP_DEBUG("<-- Hang up the coming call -->\r\n");
+                    } else {
+                        APP_DEBUG("<-- Fail to hang up the coming call -->\r\n");
+                    }
+
+                    // Call back the number
+                    ret = RIL_Telephony_Dial(0, pComingCall->phoneNumber, &callState);
+                    if (RIL_AT_SUCCESS == ret && CALL_STATE_OK == callState)
+                    {
+                        APP_DEBUG("<-- Calling back... -->\r\n");
+                    }
+                    else if (RIL_AT_SUCCESS == ret)
+                    {
+                        APP_DEBUG("<-- Fail to call back, callState=%d-->\r\n", callState);
+                    } else {
+                        APP_DEBUG("<--RIL_Telephony_Dial() failed , ret =%d  -->",ret);
+                    }
                     break;
                }
 

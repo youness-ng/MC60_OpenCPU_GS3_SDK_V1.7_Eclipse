@@ -15,7 +15,7 @@
 // Application modules
 #include "main_burglar_alarm.h"
 #include "sayeh_sms.h"
-
+#include "sayeh_uart.h"
 
 ///***********************************************************************
 // * GLOBAL DATA DEFINITIONS
@@ -695,9 +695,6 @@ void Hdlr_RecvNewSMS(u32 nIndex, bool bAutoReply)
  */
 void ConvertAsciiCodes(unsigned char* data, u16 length)
 {
-    // Validate input parameter
-    if (data == NULL) return;
-
     // Process each character in the buffer
     for (u16 i = 0; i < length; i++) {
         switch (data[i]) {
