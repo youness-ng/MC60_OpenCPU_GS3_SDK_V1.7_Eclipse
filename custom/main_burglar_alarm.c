@@ -117,9 +117,9 @@ void proc_main_task(s32 iTaskID)
                     ConSMSBuf_ResetCtx(g_asConSMSBuf,CON_SMS_BUF_MAX_CNT,i);
                 }
 
-//                // Load previously saved data from UFS
-//				Ql_memset(array, 0, sizeof(array));
-//				load_array_from_ufs(PERSISTENT_FILE, array, sizeof(array));
+                // Load previously saved data from UFS
+				Ql_memset(array, 0, sizeof(array));
+				load_array_from_ufs(PERSISTENT_FILE, array, sizeof(array));
 
                 break;
             }
@@ -146,7 +146,7 @@ void proc_main_task(s32 iTaskID)
 									: "Failed to send message.\r\n");
 
 
-//							APP_DEBUG("data: %s", array);
+							APP_DEBUG("data: %s", array);
 						}
 					}
 					break;

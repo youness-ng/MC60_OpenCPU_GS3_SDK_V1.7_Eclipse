@@ -23,40 +23,27 @@
 #define SERIAL_RX_BUFFER_LEN 4100
 
 /**
- * @brief Enable debug output via APP_DEBUG macro.
- */
-#define DEBUG_ENABLE 1
-
-#if (DEBUG_ENABLE > 0)
-
-/**
- * @brief UART port used for debug output.
- */
-#define DEBUG_PORT UART_PORT1
-
-/**
- * @brief Maximum length of debug message buffer.
- */
-#define DBG_BUF_LEN 5000
-
-/**
  * @brief Debug print macro.
  *
  * Formats and sends debug messages via UART or trace port.
  */
-#define APP_DEBUG(FORMAT, ...) do { \
-    char dbg_buf[DBG_BUF_LEN]; \
-    Ql_memset(dbg_buf, 0, sizeof(dbg_buf)); \
-    Ql_sprintf(dbg_buf, FORMAT, ##__VA_ARGS__); \
-    if (UART_PORT2 == (DEBUG_PORT)) { \
-        Ql_Debug_Trace(dbg_buf); \
-    } else { \
-        Ql_UART_Write((Enum_SerialPort)(DEBUG_PORT), (u8*)dbg_buf, Ql_strlen(dbg_buf)); \
-    } \
-} while(0)
-
+#define DEBUG_ENABLE 1
+#if DEBUG_ENABLE > 0
+#define DEBUG_PORT  UART_PORT1
+#define DBG_BUF_LEN   4100
+static char DBG_BUFFER[DBG_BUF_LEN];
+#define APP_DEBUG(FORMAT,...) {\
+    Ql_memset(DBG_BUFFER, 0, DBG_BUF_LEN);\
+    Ql_sprintf(DBG_BUFFER,FORMAT,##__VA_ARGS__); \
+    if (UART_PORT2 == (DEBUG_PORT)) \
+    {\
+        Ql_Debug_Trace(DBG_BUFFER);\
+    } else {\
+        Ql_UART_Write((Enum_SerialPort)(DEBUG_PORT), (u8*)(DBG_BUFFER), Ql_strlen((const char *)(DBG_BUFFER)));\
+    }\
+}
 #else
-#define APP_DEBUG(FORMAT, ...) ((void)0)
+#define APP_DEBUG(FORMAT,...)
 #endif
 
 ///***********************************************************************
