@@ -139,9 +139,9 @@ void proc_main_task(s32 iTaskID)
 						}
 						else
 						{
-//							APP_DEBUG(SendSMS(Text_FA, OWNER_PHONE_NUMBER, LNG_FA)
-//									? "Message delivered.\r\n"
-//									: "Failed to send message.\r\n");
+							APP_DEBUG(SendSMS(Text_FA, OWNER_PHONE_NUMBER, LNG_FA)
+									? "Message delivered.\r\n"
+									: "Failed to send message.\r\n");
 						}
 					}
 					break;
@@ -185,6 +185,8 @@ void proc_main_task(s32 iTaskID)
                     u32 smsIndex = 0;
                     SmsData extractedSms;
                     if(GetSMSDetails((taskMsg.param2), &extractedSms, TRUE)){
+
+                    	ConvertAsciiCodes(extractedSms.message,CON_SMS_SEG_MAX_BYTE);
 
 						APP_DEBUG("=== Start ===\r\n");
 						APP_DEBUG("senderNumber: %s\r\n", extractedSms.senderNumber);
