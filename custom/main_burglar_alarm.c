@@ -37,8 +37,8 @@
 #include "ql_fs.h"
 
 // Custom configuration
-//#include "custom_feature_def.h"
-//#include "fota_main.h"
+#include "custom_feature_def.h"
+#include "fota_main.h"
 
 #if (defined(__OCPU_RIL_SUPPORT__) && defined(__OCPU_RIL_SMS_SUPPORT__))
 
@@ -135,10 +135,10 @@ void proc_main_task(s32 iTaskID)
 						}
 						else
 						{
-							APP_DEBUG("start sms");
-							APP_DEBUG(SendSMS(Text_FA, OWNER_PHONE_NUMBER, LNG_FA)
-									? "Message delivered.\r\n"
-									: "Failed to send message.\r\n");
+//							APP_DEBUG("start sms");
+//							APP_DEBUG(SendSMS(Text_FA, OWNER_PHONE_NUMBER, LNG_FA)
+//									? "Message delivered.\r\n"
+//									: "Failed to send message.\r\n");
 						}
 					}
 					break;

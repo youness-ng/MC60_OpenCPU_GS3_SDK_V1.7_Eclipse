@@ -26,7 +26,7 @@
 // Custom modules
 #include "main_burglar_alarm.h"
 #include "sayeh_ufs.h"
-//#include "sayeh_fota.h"
+#include "sayeh_fota.h"
 #include "fota_main.h"
 
 ///***********************************************************************
@@ -65,16 +65,16 @@ static void proc_handle(char *pData, s32 len) {
         APP_DEBUG("Save USART: %s (len=%d)\r\n", array_temp, strlen(array_temp));
         save_array_to_ufs(PERSISTENT_FILE, array_temp, strlen(array_temp));
     }
-//    else if (Ql_strncmp(pData, "start fota=", 11) == 0) {
-//        ST_GprsConfig apnCfg;
-//        Ql_memset(&apnCfg, 0, sizeof(apnCfg));
-//        Ql_memcpy(apnCfg.apnName, APN, Ql_strlen(APN));
-//        Ql_memcpy(apnCfg.apnUserId, USERID, Ql_strlen(USERID));
-//        Ql_memcpy(apnCfg.apnPasswd, PASSWD, Ql_strlen(PASSWD));
-//
-//        APP_DEBUG("\r\n<-- URL: %s -->\r\n", APP_BIN_URL);
-//        APP_DEBUG("\r\n<-- StartUpgrade: %u -->\r\n", Ql_FOTA_StartUpgrade((u8*)APP_BIN_URL, &apnCfg, NULL));
-//    }
+    else if (Ql_strncmp(pData, "start fota=", 11) == 0) {
+        ST_GprsConfig apnCfg;
+        Ql_memset(&apnCfg, 0, sizeof(apnCfg));
+        Ql_memcpy(apnCfg.apnName, APN, Ql_strlen(APN));
+        Ql_memcpy(apnCfg.apnUserId, USERID, Ql_strlen(USERID));
+        Ql_memcpy(apnCfg.apnPasswd, PASSWD, Ql_strlen(PASSWD));
+
+        APP_DEBUG("\r\n<-- URL: %s -->\r\n", APP_BIN_URL);
+        APP_DEBUG("\r\n<-- StartUpgrade: %u -->\r\n", Ql_FOTA_StartUpgrade((u8*)APP_BIN_URL, &apnCfg, NULL));
+    }
 #endif
 }
 
