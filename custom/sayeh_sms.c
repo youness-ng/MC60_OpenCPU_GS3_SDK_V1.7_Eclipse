@@ -1,34 +1,74 @@
+/**
+ * @file sayeh_sms.c
+ * @brief SMS handling module for burglar alarm application.
+ *
+ * This module provides functions to initialize SMS, send/receive messages
+ * (including concatenated SMS), and extract SMS details with sender filtering.
+ *
+ * @author Naderi
+ */
 
-#include "main_burglar_alarm.h"
 #include "sayeh_sms.h"
 
-
-#include "ril_util.h"
+// Quectel OpenCPU standard libraries
 #include "ql_stdlib.h"
-#include "ql_error.h"
-#include "ql_trace.h"
-#include "ql_uart.h"
-#include "ql_system.h"
 #include "ql_memory.h"
+#include "ql_trace.h"
+
+// RIL modules
+#include "ril_sms.h"
+#include "ril_util.h"
+
+// Application modules
+#include "sayeh_uart.h"
+
 
 ///***********************************************************************
 // * GLOBAL DATA DEFINITIONS
 //************************************************************************/
-char Text[] = "Hello from MC60! sms1 sms1 sms1 sms1  sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms2 sms2 sms2 sms2  sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 END";
 
-//char Text_FA[] = "06330644062706450020062706CC06460020062A0633062A002006280631062706CC0020062706310633062706440020067E06CC062706450647062706CC00200637064806440627064606CC0020064106270631063306CC00200628062700200645062706980648064400200645062E0627062806310627062A06CC0020004D004300360030002006270633062A002E0020062706CC06460020062A0627062806390020062F06310020062F0632062F06AF06CC06310020064800200631062F06CC06270628002006270645062706A9064600200633062706CC0647002006270633062A06410627062F06470020062E064806270647062F00200634062F002006480020062706CC0646002006CC06A900200645062A06460020062706320645062706CC063406CC002006270633062A002E";
+/**
+ * @brief Sample ASCII message for testing.
+ */
+char Text[] = "Hello from MC60! sms1 sms1 sms1 sms1  sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms2 sms2 sms2 sms2  sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 END";
+
+/**
+ * @brief Sample Persian (Farsi) message in Unicode hex format.
+ */
 char Text_FA[] = "06330644062706450020002D0020062F0633062A06AF062706470020063106480634064600200634062F002E";
 
+/**
+ * @brief Buffer for managing concatenated SMS segments.
+ */
 ConSMSStruct g_asConSMSBuf[CON_SMS_BUF_MAX_CNT];
 
-const int g_allowedNumbersCount = 2;
+/**
+ * @brief List of authorized phone numbers.
+ */
 const char* g_allowedNumbers[] = {
     "+989379315072",
     "+989379315072"
 };
 
+/**
+ * @brief Count of authorized phone numbers.
+ */
+const int g_allowedNumbersCount = 2;
+
+/**
+ * @brief Secondary password for SMS authentication (ASCII).
+ */
 char Password_2nd[] = "12345 ";
+
+/**
+ * @brief Secondary password for SMS authentication (Unicode hex).
+ */
 char Password_2nd_Unicode[] = "003100320033003400350020";
+
+///***********************************************************************
+// * STATIC FUNCTION DEFINITIONS
+//************************************************************************/
+
 
 /*****************************************************************************
  * FUNCTION
@@ -647,11 +687,43 @@ void Hdlr_RecvNewSMS(u32 nIndex, bool bAutoReply)
 
 
 //=====================================================================================
-// My code
+// CUSTOM APPLICATION LOGIC
 //=====================================================================================
 
+/**
+ * @brief Converts ASCII control codes to printable characters
+ *
+ * This function converts:
+ * - ASCII 2 (STX - Start of Text) to '$' (ASCII 36)
+ * - ASCII 17 (DC1 - Device Control 1) to '_' (ASCII 95)
+ * - Stops processing if null terminator (0) is encountered
+ *
+ * This is useful for displaying or logging data that contains control characters
+ *
+ * @param data      Pointer to the data buffer to process
+ * @param length    Maximum length to process (safety limit)
+ *
+ * @return void
+ */
+void ConvertAsciiCodes(unsigned char* data, u16 length)
+{
+    // Validate input parameter
+    if (data == NULL) return;
 
-
+    // Process each character in the buffer
+    for (u16 i = 0; i < length; i++) {
+        switch (data[i]) {
+            case 2:   // STX (Start of Text) → '$'
+                data[i] = '$';
+                break;
+            case 17:  // DC1 (Device Control 1) → '_'
+                data[i] = '_';
+                break;
+            case 0:   // Null terminator - stop processing
+                return;
+        }
+    }
+}
 
 /******************************************************************************
  * FUNCTION

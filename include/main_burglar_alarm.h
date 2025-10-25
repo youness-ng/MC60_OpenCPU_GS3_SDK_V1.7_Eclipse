@@ -1,4 +1,18 @@
+/**
+ * @file main_burglar_alarm.h (excerpt)
+ * @brief Common definitions and debug utilities for the burglar alarm application.
+ *
+ * This section defines language settings, boolean aliases (if needed),
+ * and a configurable debug print macro.
+ */
 
+#ifndef __MAIN_BURGLAR_ALARM_H__
+#define __MAIN_BURGLAR_ALARM_H__
+
+#include "ql_type.h"  // For TRUE/FALSE, Enum_SerialPort, u8, etc.
+#include "ql_uart.h"
+#include "ql_stdlib.h"
+#include "ql_trace.h"
 
 ///***********************************************************************
 // * MACRO CONSTANT DEFINITIONS
@@ -9,30 +23,13 @@
 ///***********************************************************************
 // * STRUCT TYPE DEFINITIONS
 //************************************************************************/
+/**
+ * @brief Supported application languages.
+ */
 typedef enum
 {
     LNG_EN = 0,
     LNG_FA = 1
 } LanguageSetEnum;
 
-///***********************************************************************
-// * MACRO FUNCTION DEFINITIONS
-//************************************************************************/
-#define DEBUG_ENABLE 1
-#if DEBUG_ENABLE > 0
-#define DEBUG_PORT  UART_PORT1
-#define DBG_BUF_LEN   512
-static char DBG_BUFFER[DBG_BUF_LEN];
-#define APP_DEBUG(FORMAT,...) {\
-    Ql_memset(DBG_BUFFER, 0, DBG_BUF_LEN);\
-    Ql_sprintf(DBG_BUFFER,FORMAT,##__VA_ARGS__); \
-    if (UART_PORT2 == (DEBUG_PORT)) \
-    {\
-        Ql_Debug_Trace(DBG_BUFFER);\
-    } else {\
-        Ql_UART_Write((Enum_SerialPort)(DEBUG_PORT), (u8*)(DBG_BUFFER), Ql_strlen((const char *)(DBG_BUFFER)));\
-    }\
-}
-#else
-#define APP_DEBUG(FORMAT,...)
-#endif
+#endif // __MAIN_BURGLAR_ALARM_H__
