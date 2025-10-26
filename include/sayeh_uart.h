@@ -22,8 +22,11 @@
  */
 #define SERIAL_RX_BUFFER_LEN 4100
 
-
-
+/**
+ * @brief Debug print macro.
+ *
+ * Formats and sends debug messages via UART or trace port.
+ */
 #define DEBUG_ENABLE 1
 #if DEBUG_ENABLE > 0
 #define DEBUG_PORT  UART_PORT1

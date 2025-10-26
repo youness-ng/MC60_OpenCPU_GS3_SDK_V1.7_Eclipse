@@ -90,7 +90,12 @@ void proc_main_task(s32 iTaskID)
     //Register & open UART port
     InitSerialPort();
 
-    APP_DEBUG("OpenCPU: SMS Example\r\n");
+    APP_DEBUG("OpenCPU: Burglar Alarm\r\n");
+
+	// Load previously saved data from UFS
+	Ql_memset(Buffer_Temp, 0, sizeof(Buffer_Temp));
+	load_array_from_ufs(PERSISTENT_FILE, Buffer_Temp, sizeof(Buffer_Temp));
+	APP_DEBUG("\r\n Memory: %s\r\n", Buffer_Temp);
 
     // START MESSAGE LOOP OF THIS TASK
     while (TRUE)
@@ -111,10 +116,6 @@ void proc_main_task(s32 iTaskID)
                 {
                     ConSMSBuf_ResetCtx(g_asConSMSBuf,CON_SMS_BUF_MAX_CNT,i);
                 }
-
-				// Load previously saved data from UFS
-				Ql_memset(array, 0, sizeof(array));
-				load_array_from_ufs(PERSISTENT_FILE, array, sizeof(array));
 
                 break;
             }

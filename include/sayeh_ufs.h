@@ -19,13 +19,13 @@
 // * MACRO DEFINITIONS
 //************************************************************************/
 
-#define PERSISTENT_FILE "alarm_data.dat"
+#define PERSISTENT_FILE "config.dat.dat"
 
 ///***********************************************************************
 // * EXTERNAL GLOBAL VARIABLES
 //************************************************************************/
 
-extern char array[5000];                /**< Global buffer for dynamic data (e.g., SMS content). */
+extern char Buffer_Temp[5000];                /**< Global buffer for dynamic data (e.g., SMS content). */
 extern u32 array_len;                   /**< Current length of data in @ref array. */
 extern const char array_temp[5000];     /**< Embedded static text (e.g., license notice). */
 

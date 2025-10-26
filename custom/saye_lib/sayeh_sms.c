@@ -28,7 +28,7 @@ char Text[] = "Hello from MC60! sms1 sms1 sms1 sms1  sms1 sms1 sms1 sms1 sms1 sm
 /**
  * @brief Sample Persian (Farsi) message in Unicode hex format.
  */
-char Text_FA[] = "06330644062706450020002D0020062F0633062A06AF062706470020063106480634064600200634062F002E";
+char Text_FA[] = "062F0633062A06AF062706470020063106480634064600200634062F002E";
 
 /**
  * @brief Buffer for managing concatenated SMS segments.
