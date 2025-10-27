@@ -62,8 +62,8 @@ static void proc_handle(char *pData, s32 len);
 static void proc_handle(char *pData, s32 len) {
 #if DEBUG_ENABLE > 0
     if (Ql_strncmp(pData, "Save:", 5) == 0) {
-        APP_DEBUG("Save USART: %s (len=%d)\r\n", array_temp, strlen(array_temp));
-        save_array_to_ufs(PERSISTENT_FILE, array_temp, strlen(array_temp));
+        APP_DEBUG("Save USART: %s (len=%d)\r\n", array_temp, Ql_strlen(array_temp));
+        save_array_to_ufs(PERSISTENT_FILE, array_temp, Ql_strlen(array_temp));
     }
     else if (Ql_strncmp(pData, "start fota=", 11) == 0) {
         ST_GprsConfig apnCfg;

@@ -18,7 +18,6 @@
 
 // Custom modules
 #include "main_burglar_alarm.h"
-//#include "sayeh_fota.h"
 #include "sayeh_uart.h"
 
 // RIL modules (only if needed by FOTA or other dependencies)

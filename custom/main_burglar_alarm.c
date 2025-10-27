@@ -18,6 +18,7 @@
 #include "sayeh_sms.h"
 #include "sayeh_ufs.h"
 //#include "sayeh_fota.h"
+#include "device_load_config.h";
 
 // RIL and system headers
 #include "ril.h"
@@ -66,6 +67,8 @@
 
 
 
+
+
 /*****************************************************************************
  * FUNCTION
  *  proc_main_task
@@ -91,11 +94,13 @@ void proc_main_task(s32 iTaskID)
     InitSerialPort();
 
     APP_DEBUG("OpenCPU: Burglar Alarm\r\n");
+    APP_DEBUG("<-- Ver:0.1 -->\r\n");
+
+    // Save
+    save_array_to_ufs(PERSISTENT_FILE, array_temp, Ql_strlen(array_temp));
 
 	// Load previously saved data from UFS
-	Ql_memset(Buffer_Temp, 0, sizeof(Buffer_Temp));
-	load_array_from_ufs(PERSISTENT_FILE, Buffer_Temp, sizeof(Buffer_Temp));
-	APP_DEBUG("\r\n Memory: %s\r\n", Buffer_Temp);
+    device_load_config();
 
     // START MESSAGE LOOP OF THIS TASK
     while (TRUE)
@@ -108,7 +113,6 @@ void proc_main_task(s32 iTaskID)
         {
         case MSG_ID_RIL_READY:
             {
-            	APP_DEBUG("<-- Ver:0.1 -->\r\n");
                 APP_DEBUG("<-- RIL is ready -->\r\n");
                 Ql_RIL_Initialize(); // MUST call this function
 
