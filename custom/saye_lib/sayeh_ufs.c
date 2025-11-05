@@ -48,29 +48,31 @@ u32 array_len = 0;
  * Used for demonstration or backup purposes.
  */
 const char array_temp[5000] = "\
-	Phone[0].NO:9379315072,Phone[0].Pass:1234,Second_Pass:12345,Second_Pass_unicode: 00310032003300340035,\
-	Phone[1].NO:9151236839,Phone[1].En:1,Phone[1].Pass:,Phone[2].NO:9,Phone[2].En:0,Phone[2].Pass:,Phone[3].NO:9,Phone[3].En:0,Phone[3].Pass:,Phone[3].En: 0,\
-	AlarmBatEn:1,Device_Phone:,Android_Ver:0,IMEI:869531071911444,IP:www.sayehgps.ir,PORT:13421,\
-	NameRemote[0]:0031,NameRemote[1]:0032,NameRemote[2]:0033,NameRemote[3]:0034,NameRemote[4]:0035,NameRemote[5]:0036,NameRemote[6]:0037,NameRemote[7]:0038,\
-	Remote[0][0]:209,Remote[0][1]:53,Remote[0][2]:128,Remote[0][3]:5,Remote[1][0]:147,Remote[1][1]:204,Remote[1][2]:16,Remote[1][3]:5,Remote[1][4] = 254,\
-	Remote[2][0]:0,Remote[2][1]:0,Remote[2][2]:0,Remote[2][3]:0,Remote[3][0]:0,Remote[3][1]:0,Remote[3][2]:0,Remote[3][3]:0,\
-	Sim_Charge_Min:20000,PrevCharIrancell:Credit:,NextCharIrancell:IRR,PrevCharAvval:0634064506270020,NextCharAvval:063106CC06270644,GPRS_Pos_n_Times:0,First_Install_Date:1,\
-	SMS_Date:,SMS_PhoneNo:9151236839,\
-	System_Lock_Status:1,Zone_Send_Alarm_NO:1,Zone_Send_Alarm_Time_Value:1200,Zone_Reset_Time_Out_val:6000,\
-	Zone[0].Name:062A062D064206CC0642002006480020062A0648063306390647,Zone[0].Mode:3,Zone[0].Phone_EN:0,Zone[0].Normally:1,Zone[0].Zone_Ineffective:1,Zone[0].SemiActive_Accept:0,\
-	Zone[1].Name:0632064806460020062F0648,Zone[1].Mode:3,Zone[1].Phone_EN:0,Zone[1].Normally:1,Zone[1].Zone_Ineffective:1,Zone[1].SemiActive_Accept:0,\
-	Zone[2].Name:063206480646002006330647,Zone[2].Mode:3,Zone[2].Phone_EN:0,Zone[2].Normally:1,Zone[2].Zone_Ineffective:1,Zone[2].SemiActive_Accept:0,\
-	F[Read_Page_Zones], L[983] > Flash_Data_Read: Zone[3].Name:06320648064600200686064706270631,Zone[3].Mode:0,Zone[3].Phone_EN:0,Zone[3].Normally:1,Zone[3].Zone_Ineffective:1,Zone[3].SemiActive_Accept:0,\
-	F[Read_Page_Zones], L[983] > Flash_Data_Read: Zone[4].Name:0632064806460020067E0646062C,Zone[4].Mode:3,Zone[4].Phone_EN:0,Zone[4].Normally:1,Zone[4].Zone_Ineffective:1,Zone[4].SemiActive_Accept:0,\
-	Accessories[0].Name: 062E06310648062C06CC002006CC06A9,Accessories[0].Phone_EN[0]: 0,Accessories[0].Phone_EN[1]: 0,Accessories[0].Phone_EN[2]: 0,Accessories[0].Phone_EN[3]: 0,\
-	Accessories[1].Name: 062E06310648062C06CC0020062F0648,Accessories[1].Phone_EN[0]: 0,Accessories[1].Phone_EN[1]: 0,Accessories[1].Phone_EN[2]: 0,Accessories[1].Phone_EN[3]: 0,\
-	Accessories[0].Accessory_Enable: 1,Accessories[0].Security: 0,Accessories[0].Kind: 0,Accessories[0].Normally: 0,\
-	Accessories[1].Accessory_Enable: 1,Accessories[1].Security: 0,Accessories[1].Kind: 0,Accessories[1].Normally: 0,\
-	Accessories[0].Time_Enable: 1,Accessories[0].Time_On_Val[0]: 1000,Accessories[0].Time_On_Val[1]: 1000,Accessories[0].Time_On_Val[2]: 1000,\
-	Accessories[1].Time_Enable: 1,Accessories[1].Time_On_Val[0]: 1000,Accessories[1].Time_On_Val[1]: 1000,Accessories[1].Time_On_Val[2]: 1000,\
-	Accessories[0].Time_Off_Val[0]: 1000,Accessories[0].Time_Off_Val[1]: 1000,Accessories[0].Time_Off_Val[2]: 1000,\
-	Accessories[1].Time_Off_Val[0]: 1000,Accessories[1].Time_Off_Val[1]: 1000,Accessories[1].Time_Off_Val[2]: 1000,\
-	";
+	Phone[0].NO: 9379315072  ,Phone[0].Pass: 1234      ,Phone[0].En: 1,\
+	Phone[1].NO: 9158052858  ,Phone[1].Pass:           ,Phone[1].En: 0,\
+	Phone[2].NO:             ,Phone[2].Pass:           ,Phone[2].En: 0,\
+	Phone[3].NO:             ,Phone[3].Pass:           ,Phone[3].En: 0,\
+	Second_Pass:12345     ,AlarmBatEn:1,Device_Phone:          ,Android_Ver:0         ,IMEI:869531071911444 ,IP:www.sayehgps.ir                 ,PORT:13421     ,";
+//	NameRemote[0]:0031,NameRemote[1]:0032,NameRemote[2]:0033,NameRemote[3]:0034,NameRemote[4]:0035,NameRemote[5]:0036,NameRemote[6]:0037,NameRemote[7]:0038,\
+//	Remote[0][0]:209,Remote[0][1]:53,Remote[0][2]:128,Remote[0][3]:5,Remote[1][0]:147,Remote[1][1]:204,Remote[1][2]:16,Remote[1][3]:5,Remote[1][4] = 254,\
+//	Remote[2][0]:0,Remote[2][1]:0,Remote[2][2]:0,Remote[2][3]:0,Remote[3][0]:0,Remote[3][1]:0,Remote[3][2]:0,Remote[3][3]:0,\
+//	Sim_Charge_Min:20000,PrevCharIrancell:Credit:,NextCharIrancell:IRR,PrevCharAvval:0634064506270020,NextCharAvval:063106CC06270644,GPRS_Pos_n_Times:0,First_Install_Date:1,\
+//	SMS_Date:,SMS_PhoneNo:9151236839,\
+//	System_Lock_Status:1,Zone_Send_Alarm_NO:1,Zone_Send_Alarm_Time_Value:1200,Zone_Reset_Time_Out_val:6000,\
+//	Zone[0].Name:062A062D064206CC0642002006480020062A0648063306390647,Zone[0].Mode:3,Zone[0].Phone_EN:0,Zone[0].Normally:1,Zone[0].Zone_Ineffective:1,Zone[0].SemiActive_Accept:0,\
+//	Zone[1].Name:0632064806460020062F0648,Zone[1].Mode:3,Zone[1].Phone_EN:0,Zone[1].Normally:1,Zone[1].Zone_Ineffective:1,Zone[1].SemiActive_Accept:0,\
+//	Zone[2].Name:063206480646002006330647,Zone[2].Mode:3,Zone[2].Phone_EN:0,Zone[2].Normally:1,Zone[2].Zone_Ineffective:1,Zone[2].SemiActive_Accept:0,\
+//	F[Read_Page_Zones], L[983] > Flash_Data_Read: Zone[3].Name:06320648064600200686064706270631,Zone[3].Mode:0,Zone[3].Phone_EN:0,Zone[3].Normally:1,Zone[3].Zone_Ineffective:1,Zone[3].SemiActive_Accept:0,\
+//	F[Read_Page_Zones], L[983] > Flash_Data_Read: Zone[4].Name:0632064806460020067E0646062C,Zone[4].Mode:3,Zone[4].Phone_EN:0,Zone[4].Normally:1,Zone[4].Zone_Ineffective:1,Zone[4].SemiActive_Accept:0,\
+//	Accessories[0].Name: 062E06310648062C06CC002006CC06A9,Accessories[0].Phone_EN[0]: 0,Accessories[0].Phone_EN[1]: 0,Accessories[0].Phone_EN[2]: 0,Accessories[0].Phone_EN[3]: 0,\
+//	Accessories[1].Name: 062E06310648062C06CC0020062F0648,Accessories[1].Phone_EN[0]: 0,Accessories[1].Phone_EN[1]: 0,Accessories[1].Phone_EN[2]: 0,Accessories[1].Phone_EN[3]: 0,\
+//	Accessories[0].Accessory_Enable: 1,Accessories[0].Security: 0,Accessories[0].Kind: 0,Accessories[0].Normally: 0,\
+//	Accessories[1].Accessory_Enable: 1,Accessories[1].Security: 0,Accessories[1].Kind: 0,Accessories[1].Normally: 0,\
+//	Accessories[0].Time_Enable: 1,Accessories[0].Time_On_Val[0]: 1000,Accessories[0].Time_On_Val[1]: 1000,Accessories[0].Time_On_Val[2]: 1000,\
+//	Accessories[1].Time_Enable: 1,Accessories[1].Time_On_Val[0]: 1000,Accessories[1].Time_On_Val[1]: 1000,Accessories[1].Time_On_Val[2]: 1000,\
+//	Accessories[0].Time_Off_Val[0]: 1000,Accessories[0].Time_Off_Val[1]: 1000,Accessories[0].Time_Off_Val[2]: 1000,\
+//	Accessories[1].Time_Off_Val[0]: 1000,Accessories[1].Time_Off_Val[1]: 1000,Accessories[1].Time_Off_Val[2]: 1000,\
+//	";
 
 ///***********************************************************************
 // * FUNCTION DEFINITIONS

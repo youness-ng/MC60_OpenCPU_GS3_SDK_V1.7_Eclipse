@@ -134,3 +134,79 @@ bool sms_extract_parameter(const char* sms_text, const char* param_name, char* v
     }
     return (res == EXTRACT_OK);
 }
+
+// Converts UTF-8 string to UTF-16 hex string (e.g., "1" → "0031", "😀" → "D83DDE00")
+// dst: output buffer (must be large enough: up to 8 * input_len + 1)
+// src: input UTF-8 string
+// dst_size: size of dst buffer in bytes
+// Returns: 1 on success, 0 on failure (invalid UTF-8 or buffer too small)
+u8 utf8_to_utf16_hex(char* dst, const char* src, u32 dst_size) {
+    if (!dst || !src || dst_size == 0) return 0;
+
+    u32 src_i = 0;
+    u32 dst_i = 0;
+
+    while (src[src_i] != '\0') {
+        u32 codepoint = 0;
+        u8 byte = (u8)src[src_i];
+
+        // Decode UTF-8
+        if ((byte & 0x80) == 0) {
+            codepoint = byte;
+            src_i += 1;
+        } else if ((byte & 0xE0) == 0xC0) {
+            if ((src[src_i + 1] & 0xC0) != 0x80) return 0;
+            codepoint = ((byte & 0x1F) << 6) | (src[src_i + 1] & 0x3F);
+            src_i += 2;
+        } else if ((byte & 0xF0) == 0xE0) {
+            if ((src[src_i + 1] & 0xC0) != 0x80 || (src[src_i + 2] & 0xC0) != 0x80) return 0;
+            codepoint = ((byte & 0x0F) << 12) | ((src[src_i + 1] & 0x3F) << 6) | (src[src_i + 2] & 0x3F);
+            src_i += 3;
+        } else if ((byte & 0xF8) == 0xF0) {
+            if ((src[src_i + 1] & 0xC0) != 0x80 || (src[src_i + 2] & 0xC0) != 0x80 ||
+                (src[src_i + 3] & 0xC0) != 0x80) return 0;
+            codepoint = ((byte & 0x07) << 18) | ((src[src_i + 1] & 0x3F) << 12) |
+                        ((src[src_i + 2] & 0x3F) << 6) | (src[src_i + 3] & 0x3F);
+            src_i += 4;
+        } else {
+            return 0; // invalid UTF-8
+        }
+
+        // Encode as UTF-16 (hex string)
+        if (codepoint <= 0xFFFF) {
+            // BMP character
+            if (dst_i + 4 >= dst_size) return 0;
+            Ql_sprintf(dst + dst_i, "%04X", (u16)codepoint);
+            dst_i += 4;
+        } else {
+            // Supplementary character → surrogate pair
+            if (dst_i + 8 >= dst_size) return 0;
+            codepoint -= 0x10000;
+            u16 high_surrogate = 0xD800 + ((codepoint >> 10) & 0x3FF);
+            u16 low_surrogate  = 0xDC00 + (codepoint & 0x3FF);
+            Ql_sprintf(dst + dst_i, "%04X%04X", high_surrogate, low_surrogate);
+            dst_i += 8;
+        }
+    }
+
+    if (dst_i < dst_size) {
+        dst[dst_i] = '\0';
+        return 1;
+    }
+    return 0;
+}
+
+void Sy_strlcpy(char* des, const char* src, const u32 len){
+	Ql_strncpy(des, src, len);
+	des[len - 1] = '\0';
+}
+
+void Sy_strlcat(char* des, const char* src, const u32 total_size) {
+    u32 des_len = Ql_strlen(des);
+    if (des_len < total_size - 1) {
+        Ql_strncat(des, src, total_size - des_len - 1);
+    }
+    des[total_size - 1] = '\0';
+}
+
+

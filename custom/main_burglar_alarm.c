@@ -18,7 +18,8 @@
 #include "sayeh_sms.h"
 #include "sayeh_ufs.h"
 //#include "sayeh_fota.h"
-#include "device_load_config.h";
+#include "device_load_config.h"
+#include "sayeh_text_parser.h"
 
 // RIL and system headers
 #include "ril.h"
@@ -97,10 +98,40 @@ void proc_main_task(s32 iTaskID)
     APP_DEBUG("<-- Ver:0.1 -->\r\n");
 
     // Save
-    save_array_to_ufs(PERSISTENT_FILE, array_temp, Ql_strlen(array_temp));
+    save_array_to_ufs(MAIN_CONFING_FILE, array_temp, Ql_strlen(array_temp));
 
 	// Load previously saved data from UFS
     device_load_config();
+
+
+
+
+    Ql_strncpy(Phone[0].Password,"456789", strlen("456789"));
+	Ql_strncpy(Phone[1].Number,"09379315072", strlen("09379315072"));
+    Phone[1].Enable = 1;
+
+//    save_selected_config(MAIN_CONFING_FILE,update_primary_password_fixed,&(u8){0});
+//    save_selected_config(MAIN_CONFING_FILE,update_phone_number_fixed,&(u8){1});
+//    save_selected_config(MAIN_CONFING_FILE,update_phone_enable_fixed,&(u8){1});
+
+    save_main_config(MAIN_CONFING_FILE);
+
+
+    APP_DEBUG("\r\n Buffer = %s\r\n", Buffer_Temp);
+
+
+
+//    save_selected_config(MAIN_CONFING_FILE,"98765",test);
+//    void save_selected_config(char* PERSISTENT_FILE, char* var, config_setter_func_t setter_func);
+
+
+//    save_array_to_ufs(ZONE_CONFING_FILE, "Zone...", Ql_strlen("Zone..."));
+//
+//    // Load saved configuration data from UFS file into Buffer_Temp
+//    load_array_from_ufs(ZONE_CONFING_FILE, Buffer_Temp, sizeof(Buffer_Temp));
+//
+//    // Debug output: print raw data read from UFS
+//    APP_DEBUG("\r\n ZONE_CONFING_FILE: %s\r\n", Buffer_Temp);
 
     // START MESSAGE LOOP OF THIS TASK
     while (TRUE)
@@ -141,7 +172,8 @@ void proc_main_task(s32 iTaskID)
 						else
 						{
 //							APP_DEBUG("start sms");
-//							APP_DEBUG(SendSMS(Text_FA, OWNER_PHONE_NUMBER, LNG_FA)
+//							utf8_to_utf16_hex(Buffer_Temp, "دستگاه روشن شد. 🏠", sizeof(Buffer_Temp));
+//							APP_DEBUG(SendSMS(Buffer_Temp, OWNER_PHONE_NUMBER, LNG_FA)
 //									? "Message delivered.\r\n"
 //									: "Failed to send message.\r\n");
 						}

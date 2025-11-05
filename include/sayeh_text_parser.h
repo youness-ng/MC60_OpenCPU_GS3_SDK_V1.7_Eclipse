@@ -116,4 +116,10 @@ bool sms_extract_command(const char* sms_text, char* command, u32 cmd_size);
  */
 bool sms_extract_parameter(const char* sms_text, const char* param_name, char* value, u32 value_size);
 
+
+u8 utf8_to_utf16_hex(char* dst, const char* src, u32 dst_size);
+
+void Sy_strlcpy(char* des, const char* src, const u32 len);
+void Sy_strlcat(char* des, const char* src, const u32 total_size);
+
 #endif // SAYEH_TEXT_PARSER_H
