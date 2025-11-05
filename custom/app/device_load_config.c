@@ -10,10 +10,10 @@
 
 // Global array to hold up to 4 authorized phone entries (only index 0 is used in current logic)
 authorized_phone_t Phone[MAX_AUTHORIZED_PHONES] = {
-    { Deactive, "9", "1234",	14,42,65},  	// Phone[0]
-    { Deactive, "9", " ",		82,110,134},  	// Phone[1]
-    { Deactive, "9", " ",      	150,178,202},	// Phone[2]
-    { Deactive, "9", " ",     	218,246,270}	// Phone[3]
+    { Deactive, "9", "1234"},  	// Phone[0]
+    { Deactive, "9", " "},  	// Phone[1]
+    { Deactive, "9", " "},	// Phone[2]
+    { Deactive, "9", " "}	// Phone[3]
 };
 
 device_config_t DeviceConfig = {
@@ -47,16 +47,14 @@ static void load_owner_phones(char* Data_Read_) {
     Ql_memset(Second_Password_unicode, 0, sizeof(Second_Password_unicode));
 
     // Extract phone number
-    Sy_strlcpy(Phone[0].Number, Data_Read_ + Phone[0].Number_Start_Index, Len_Number_Phone);
-    Phone[0].Number[10] = '\0';
+    Sy_strlcpy(Phone[0].Number, Data_Read_ + Phone_NUMBER_Start(0), Number_Phone_Len);
 
     u32 len_Number = Ql_strlen(Phone[0].Number);
     if (len_Number > Min_Valid_Phone && len_Number < Max_Valid_Phone) {
         Phone[0].Enable = Active;
 
         // Extract primary password
-        Sy_strlcpy(Phone[0].Password, Data_Read_ + Phone[0].Password_Start_Index, Len_Password);
-        Phone[0].Password[sizeof(Phone[0].Password) - 1] = '\0';
+        Sy_strlcpy(Phone[0].Password, Data_Read_ + Phone_Password_Start(0), Password_Len);
 
         u32 len_pass = Ql_strlen(Phone[0].Password);
         if (len_pass <= Min_Valid_Password || len_pass >= Max_Valid_Password) {
@@ -65,7 +63,6 @@ static void load_owner_phones(char* Data_Read_) {
 
         // Extract secondary password
         Sy_strlcpy(Second_Password, Data_Read_ + second_password_start_Index, second_Password_Len);
-        Second_Password[10] = '\0';
 
         u32 len_sec = Ql_strlen(Second_Password);
         if (len_sec > Min_Valid_Password && len_sec < Max_Valid_Password) {
@@ -98,12 +95,8 @@ static void load_user_phones(char* Data_Read_, u8 Phone_Index) {
 
     if (Data_Read_ == NULL) return;
 
-    // Clear secondary password buffers (even if not used, keep as in original)
-    Ql_memset(Second_Password, 0, sizeof(Second_Password));
-
     // Extract phone number from offset 82 (max 10 chars)
-    Sy_strlcpy(Phone[Phone_Index].Number, Data_Read_ + Phone[Phone_Index].Number_Start_Index, Len_Number_Phone);
-    Phone[Phone_Index].Number[10] = '\0'; // Ensure null termination
+    Sy_strlcpy(Phone[Phone_Index].Number, Data_Read_ + Phone_NUMBER_Start(Phone_Index), Number_Phone_Len);
 
     u32 len_Number = Ql_strlen(Phone[Phone_Index].Number);
     if (len_Number > Min_Valid_Phone && len_Number < Max_Valid_Phone) {
@@ -111,12 +104,11 @@ static void load_user_phones(char* Data_Read_, u8 Phone_Index) {
         // Extract Enable flag (from offset 92, 1 char)
         // Note: original code had bug — Enable is not a string!
         // We assume it's a single char: '1' = Active, otherwise Deactive
-        Phone[Phone_Index].Enable = ((Data_Read_ + Phone[Phone_Index].Enable_Start_Index) == '0') ? Deactive : Active;
+        Phone[Phone_Index].Enable = ((Data_Read_ + Phone_Enable_Start(Phone_Index)) == '0') ? Deactive : Active;
 
         // --- Replace extract_param_comma with fixed offset ---
         // Assume password starts at offset 93 (right after Enable char)
-        Sy_strlcpy(Phone[Phone_Index].Password, Data_Read_ + Phone[Phone_Index].Password_Start_Index, Len_Password);
-        Phone[Phone_Index].Password[10] = '\0';
+        Sy_strlcpy(Phone[Phone_Index].Password, Data_Read_ + Phone_Password_Start(Phone_Index), Password_Len);
 
         // Validate primary password length
         u32 len_pass = Ql_strlen(Phone[Phone_Index].Password);
@@ -129,7 +121,6 @@ static void load_user_phones(char* Data_Read_, u8 Phone_Index) {
     APP_DEBUG("\r\n Phone[%d].Number: %s\r\n", Phone_Index, Phone[Phone_Index].Number);
     APP_DEBUG("\r\n Phone[%d].Enable: %u\r\n", Phone_Index, Phone[Phone_Index].Enable);
     APP_DEBUG("\r\n Phone[%d].Password: %s\r\n", Phone_Index, Phone[Phone_Index].Password);
-    APP_DEBUG("\r\n Second_Pass: %s\r\n", Second_Password);
 }
 
 static void load_users_phones(char* Data_Read_){
@@ -145,7 +136,6 @@ static void load_global_config(char* Data_Read_) {
 
     // --- Device_Phone ---
     Sy_strlcpy(DeviceConfig.Device_Phone, Data_Read_ + device_phone_start_Index, device_phone_Len);
-    DeviceConfig.Device_Phone[device_phone_Len] = '\0';
 
     u32 len_phone = Ql_strlen(DeviceConfig.Device_Phone);
     if (len_phone <= Min_Valid_Phone || len_phone >= Max_Valid_Phone) {
@@ -154,11 +144,9 @@ static void load_global_config(char* Data_Read_) {
 
     // --- Android_Ver ---
     Sy_strlcpy(DeviceConfig.Android_Ver, Data_Read_ + android_ver_start_Index, android_ver_Len);
-    DeviceConfig.Android_Ver[android_ver_Len] = '\0';
 
     // --- IMEI (15 رقم) ---
     Sy_strlcpy(DeviceConfig.IMEI, Data_Read_ + imei_start_Index, imei_Len);
-    DeviceConfig.IMEI[imei_Len] = '\0';
 
 //    // Optional: validate IMEI length (standard is 15 digits)
 //    if (Ql_strlen(DeviceConfig.IMEI) != 15) {
@@ -167,7 +155,6 @@ static void load_global_config(char* Data_Read_) {
 
     // --- IP ---
     Sy_strlcpy(DeviceConfig.IP, Data_Read_ + ip_start_Index, ip_Len);
-    DeviceConfig.IP[ip_Len] = '\0';
 
     if(Ql_strlen(DeviceConfig.IP) == 0){
     	Sy_strlcpy(DeviceConfig.IP,"www.sayehgps.ir", ip_Len);
@@ -175,7 +162,6 @@ static void load_global_config(char* Data_Read_) {
 
     // --- PORT ---
     Sy_strlcpy(DeviceConfig.PORT, Data_Read_ + port_start_Index, port_Len);
-    DeviceConfig.PORT[port_Len-1] = '\0';
 
     // Optional: set default if empty
     if (Ql_strlen(DeviceConfig.PORT) == 0) {
@@ -183,7 +169,6 @@ static void load_global_config(char* Data_Read_) {
     }
 
     // Debug output (fixed index)
-    APP_DEBUG("\r\n Second_Password: %s\r\n", DeviceConfig.Second_Password);
     APP_DEBUG("\r\n AlarmBatEn: %u\r\n", DeviceConfig.AlarmBatEn);
     APP_DEBUG("\r\n Device_Phone: %s\r\n", DeviceConfig.Device_Phone);
     APP_DEBUG("\r\n Android_Ver: %s\r\n", DeviceConfig.Android_Ver);
@@ -262,7 +247,7 @@ bool update_primary_password_fixed(char* config_string, void* user_data) {
     return update_string_field_fixed(
         config_string,
         Phone[phone_index].Password,
-        Phone[phone_index].Password_Start_Index,
+        Phone_Password_Start(phone_index),
         4, 10 // Min_Valid_Pass, Max_Valid_Pass - 1
     );
 }
@@ -273,7 +258,7 @@ bool update_phone_number_fixed(char* config_string, void* user_data) {
     return update_string_field_fixed(
         config_string,
         Phone[phone_index].Number,
-        Phone[phone_index].Number_Start_Index,
+        Phone_NUMBER_Start(phone_index),
         8, 12 // Min_Valid_Phone, Max_Valid_Phone
     );
 }
@@ -282,7 +267,7 @@ bool update_phone_enable_fixed(char* config_string, void* user_data) {
     const u8 phone_index = *(u8*)user_data;
     if (phone_index >= MAX_AUTHORIZED_PHONES) return false;
     char en_char = Phone[phone_index].Enable ? '1' : '0';
-    return update_char_field(config_string, Phone[phone_index].Enable_Start_Index, en_char);
+    return update_char_field(config_string, Phone_Enable_Start(phone_index), en_char);
 }
 
 bool update_second_pass(char* config_string, void* user_data) {

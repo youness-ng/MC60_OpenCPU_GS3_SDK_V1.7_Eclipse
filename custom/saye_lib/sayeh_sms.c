@@ -698,10 +698,10 @@ void ConvertAsciiCodes(unsigned char* data, u16 length)
     // Process each character in the buffer
     for (u16 i = 0; i < length; i++) {
         switch (data[i]) {
-            case 2:   // STX (Start of Text) → '$'
+            case 2:   // STX (Start of Text) â†’ '$'
                 data[i] = '$';
                 break;
-            case 17:  // DC1 (Device Control 1) → '_'
+            case 17:  // DC1 (Device Control 1) â†’ '_'
                 data[i] = '_';
                 break;
             case 0:   // Null terminator - stop processing

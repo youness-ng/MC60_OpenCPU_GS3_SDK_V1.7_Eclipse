@@ -47,12 +47,7 @@ u32 array_len = 0;
  *
  * Used for demonstration or backup purposes.
  */
-const char array_temp[5000] = "\
-	Phone[0].NO: 9379315072  ,Phone[0].Pass: 1234      ,Phone[0].En: 1,\
-	Phone[1].NO: 9158052858  ,Phone[1].Pass:           ,Phone[1].En: 0,\
-	Phone[2].NO:             ,Phone[2].Pass:           ,Phone[2].En: 0,\
-	Phone[3].NO:             ,Phone[3].Pass:           ,Phone[3].En: 0,\
-	Second_Pass:12345     ,AlarmBatEn:1,Device_Phone:          ,Android_Ver:0         ,IMEI:869531071911444 ,IP:www.sayehgps.ir                 ,PORT:13421     ,";
+const char array_temp[5000] = "9379315072  ,1234           ,1,9158052858  ,               ,0,            ,               ,0,            ,               ,0,12345          ,1,            ,0       ,869531071911444 ,www.sayehgps.ir                 ,13421     ,";
 //	NameRemote[0]:0031,NameRemote[1]:0032,NameRemote[2]:0033,NameRemote[3]:0034,NameRemote[4]:0035,NameRemote[5]:0036,NameRemote[6]:0037,NameRemote[7]:0038,\
 //	Remote[0][0]:209,Remote[0][1]:53,Remote[0][2]:128,Remote[0][3]:5,Remote[1][0]:147,Remote[1][1]:204,Remote[1][2]:16,Remote[1][3]:5,Remote[1][4] = 254,\
 //	Remote[2][0]:0,Remote[2][1]:0,Remote[2][2]:0,Remote[2][3]:0,Remote[3][0]:0,Remote[3][1]:0,Remote[3][2]:0,Remote[3][3]:0,\
