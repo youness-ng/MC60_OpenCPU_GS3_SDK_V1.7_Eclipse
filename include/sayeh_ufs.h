@@ -19,16 +19,15 @@
 // * MACRO DEFINITIONS
 //************************************************************************/
 
-#define MAIN_CONFING_FILE			"main_config.dat"
-#define REMOTE_CONFING_FILE 		"remote_config.dat"
-#define ZONE_CONFING_FILE			"zone_config.dat"
+#define MAIN_CONFIG_FILE			"main_config.dat"
+#define REMOTE_CONFIG_FILE 			"remote_config.dat"
+#define ZONE_CONFIG_FILE			"zone_config.dat"
 #define ACCESSORIES_CONFING_FILE	"accessories_config.dat"
 
 ///***********************************************************************
 // * EXTERNAL GLOBAL VARIABLES
 //************************************************************************/
 
-extern char Buffer_Temp[5000];          /**< Global buffer for dynamic data (e.g., SMS content). */
 extern u32 array_len;                   /**< Current length of data in @ref array. */
 extern const char array_temp[5000];     /**< Embedded static text (e.g., license notice). */
 

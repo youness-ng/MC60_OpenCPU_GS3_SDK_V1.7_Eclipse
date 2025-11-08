@@ -21,7 +21,7 @@
 /**
  * @brief Size of the UART receive buffer.
  */
-#define SERIAL_RX_BUFFER_LEN 5100
+#define SERIAL_RX_BUFFER_LEN 1024
 
 /**
  * @brief Debug print macro.
@@ -31,11 +31,13 @@
 #define DEBUG_ENABLE 1
 #if DEBUG_ENABLE > 0
 #define DEBUG_PORT  UART_PORT1
-#define DBG_BUF_LEN   5100
+#define DBG_BUF_LEN   512
 static char DBG_BUFFER[DBG_BUF_LEN];
 
+//Ql_sprintf(DBG_BUFFER, "[%s:%d] " FORMAT, __FILE__, __LINE__, ##__VA_ARGS__); \
+
 #define APP_DEBUG(FORMAT, ...) do { \
-    Ql_sprintf(DBG_BUFFER, FORMAT, ##__VA_ARGS__); \
+	Ql_sprintf(DBG_BUFFER, FORMAT, ##__VA_ARGS__); \
     u32 len = Ql_strlen(DBG_BUFFER); \
     if (len >= DBG_BUF_LEN) { \
         len = DBG_BUF_LEN - 1; \

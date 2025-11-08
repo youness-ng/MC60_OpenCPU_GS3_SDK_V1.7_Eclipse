@@ -18,96 +18,192 @@
 #include "ql_type.h"
 #include <stdbool.h>
 
-// Maximum number of authorized phones supported (array size is 4)
-#define MAX_AUTHORIZED_PHONES 4
+/* =============================================================================
+ *  PHONE CONFIGURATION CONSTANTS
+ * ============================================================================*/
 
-// Minimum and maximum valid lengths for phone number (exclusive bounds)
-#define Number_Phone_Len	12
-#define Min_Valid_Phone 	8
-#define Max_Valid_Phone		12
+// Maximum number of authorized phones supported
+#define MAX_AUTHORIZED_PHONES       4
 
-// Minimum and maximum valid lengths for password (Min inclusive, Max exclusive)
-#define Password_Len		15
-#define Min_Valid_Password  4
-#define Max_Valid_Password  15
+// Enable flag and field delimiter length
+#define PHONE_ENABLE_LEN            1
+#define FIELD_DELIM_LEN             1   // delimiter character (',')
 
-#define Phone_Enable_Len    1
-#define Field_Delim_Len     1
+// Total size of one phone record in raw buffer (including delimiters)
+#define PHONE_RECORD_SIZE           (PHONE_NUMBER_LEN + PHONE_PASSWORD_LEN + PHONE_ENABLE_LEN + (3 * FIELD_DELIM_LEN))
 
-#define Phone_Record_Size   (Number_Phone_Len + Password_Len + Phone_Enable_Len + (3 * Field_Delim_Len))
-#define Phone_NUMBER_Start(i)    ((i) * Phone_Record_Size + 0)
-#define Phone_Password_Start(i)  ((i) * Phone_Record_Size + Max_Valid_Phone + Field_Delim_Len)
-#define Phone_Enable_Start(i)    ((i) * Phone_Record_Size + Max_Valid_Phone + Max_Valid_Password + (2 * Field_Delim_Len))
+// Start offsets for phone fields (for user index i)
+#define PHONE_NUMBER_START(i)       ((i) * PHONE_RECORD_SIZE + 0)
+#define PHONE_PASSWORD_START(i)     ((i) * PHONE_RECORD_SIZE + MAX_VALID_PHONE + FIELD_DELIM_LEN)
+#define PHONE_ENABLE_START(i)       ((i) * PHONE_RECORD_SIZE + MAX_VALID_PHONE + MAX_VALID_PASSWORD + (2 * FIELD_DELIM_LEN))
+
+/* =============================================================================
+ *  GLOBAL DEVICE CONFIGURATION OFFSETS
+ * ============================================================================*/
+
+// Field lengths (including null terminator)
+#define PHONE_NUMBER_LEN            12
+#define PHONE_PASSWORD_LEN          15
+#define SECOND_PASSWORD_LEN         15
+#define ALARM_BAT_EN_LEN            1
+#define DEVICE_PHONE_LEN            12
+#define ANDROID_VER_LEN             8
+#define IMEI_LEN                    16
+#define IP_LEN                      32
+#define PORT_LEN                    10
+
+// Start offsets (computed sequentially after phone records)
+#define SECOND_PASSWORD_START       (PHONE_NUMBER_START(MAX_AUTHORIZED_PHONES))
+#define ALARM_BAT_EN_START          (SECOND_PASSWORD_START + SECOND_PASSWORD_LEN + FIELD_DELIM_LEN)
+#define DEVICE_PHONE_START          (ALARM_BAT_EN_START + ALARM_BAT_EN_LEN + FIELD_DELIM_LEN)
+#define ANDROID_VER_START           (DEVICE_PHONE_START + DEVICE_PHONE_LEN + FIELD_DELIM_LEN)
+#define IMEI_START                  (ANDROID_VER_START + ANDROID_VER_LEN + FIELD_DELIM_LEN)
+#define IP_START                    (IMEI_START + IMEI_LEN + FIELD_DELIM_LEN)
+#define PORT_START                  (IP_START + IP_LEN + FIELD_DELIM_LEN)
 
 
-#define second_Password_Len	15
-#define alarm_bat_en_Len 	1
-#define device_phone_Len 	12
-#define android_ver_Len 	8
-#define imei_Len 			16
-#define ip_Len 				32
-#define port_Len 			10
+#define END_GARD_LEN				16
+#define MAIN_CONFIG_END 			(PORT_START + PORT_LEN + END_GARD_LEN)
 
-#define second_password_start_Index	Phone_NUMBER_Start(MAX_AUTHORIZED_PHONES)	// Second_Pass
-#define alarm_bat_en_start_Index	second_password_start_Index + second_Password_Len +	1// AlarmBatEn
-#define device_phone_start_Index	alarm_bat_en_start_Index + alarm_bat_en_Len	+ 1// Device_Phone
-#define android_ver_start_Index 	device_phone_start_Index + device_phone_Len + 1// Android_Ver
-#define imei_start_Index 			android_ver_start_Index + android_ver_Len + 1// IMEI
-#define ip_start_Index 				imei_start_Index + imei_Len + 1// IP
-#define port_start_Index 			ip_start_Index + ip_Len + 1// PORT
+// Phone number field length (11 digits + null terminator)
+#define MIN_VALID_PHONE             8   // exclusive lower bound
+#define MAX_VALID_PHONE             12  // exclusive upper bound
 
+// Password field length (14 chars + null terminator)
+#define MIN_VALID_PASSWORD          4   // inclusive lower bound
+#define MAX_VALID_PASSWORD          15  // exclusive upper bound
 
+// Android field length (7 chars + null terminator)
+#define MIN_VALID_ANDROID			1	// exclusive lower bound
+#define MAX_VALID_ANDROID			8	// exclusive upper bound
 
+// IMEI field length (15 chars + null terminator)
+#define MIN_VALID_IMEI          	14  // inclusive lower bound
+#define MAX_VALID_IMEI          	16  // exclusive upper bound
 
-// Status constants for enabling/disabling phone entries
-#define Active    1
-#define Deactive  0
+// IP field length (31 chars + null terminator)
+#define MIN_VALID_IP          		5  	// inclusive lower bound
+#define MAX_VALID_IP          		32  // exclusive upper bound
 
-// Enum for phone status (note: struct currently uses 'char' instead of this enum)
+// PORT field length (9 chars + null terminator)
+#define MIN_VALID_PORT      		2  	// inclusive lower bound
+#define MAX_VALID_PORT         		10  // exclusive upper bound
+
+/* =============================================================================
+ *  MISCELLANEOUS CONSTANTS
+ * ============================================================================*/
+
+#define ACTIVE                      1
+#define DEACTIVE                    0
+
+/* =============================================================================
+ *  DATA STRUCTURES
+ * ============================================================================*/
+
+/**
+ * @brief Enum for phone enable status
+ */
 typedef enum {
     PHONE_DISABLED = 0,
     PHONE_ENABLED  = 1
 } phone_status_t;
 
-// Structure definition for a single authorized phone entry
+/**
+ * @brief Structure for a single authorized phone entry
+ */
 typedef struct {
-    char Enable;                ///< Enable status: Active (1) or Deactive (0)
-    char Number[Number_Phone_Len];            ///< Phone number (max 11 digits + null terminator)
-    char Password[Password_Len];          ///< Primary password (max 14 chars + null terminator)
+    char enable;                        ///< Enable status: ACTIVE (1) or DEACTIVE (0)
+    char number[PHONE_NUMBER_LEN];      ///< Phone number (max 11 digits + null terminator)
+    char password[PHONE_PASSWORD_LEN];  ///< Primary password (max 14 chars + null terminator)
 } authorized_phone_t;
 
+/**
+ * @brief Global device configuration singleton
+ */
 typedef struct {
-    char Second_Password[second_Password_Len];   // رمز دوم
-    char AlarmBatEn;        // فعال/غیرفعال بودن آلارم باتری (0/1)
-    char Device_Phone[device_phone_Len];  // شماره دستگاه (اگر متفاوت از تلفن‌های مجاز باشد)
-    char Android_Ver[android_ver_Len];    // نسخه اندروید (رشته عددی)
-    char IMEI[imei_Len];          // IMEI دستگاه (15 رقم + null)
-    char IP[ip_Len];            // آدرس سرور
-    char PORT[port_Len];               // پورت سرور
+    char second_password[SECOND_PASSWORD_LEN];  ///< Secondary security password
+    char alarm_bat_en;                          ///< Battery alarm enable (0/1)
+    char device_phone[DEVICE_PHONE_LEN];        ///< Device phone number (if different)
+    char android_ver[ANDROID_VER_LEN];          ///< Android version string
+    char imei[IMEI_LEN];                        ///< IMEI (15 digits + null)
+    char ip[IP_LEN];                            ///< Server IP address
+    char port[PORT_LEN];                        ///< Server port (as string)
 } device_config_t;
 
+/* =============================================================================
+ *  EXTERNAL DECLARATIONS & FUNCTION PROTOTYPES
+ * ============================================================================*/
 
-
-extern authorized_phone_t Phone[MAX_AUTHORIZED_PHONES];
-extern device_config_t DeviceConfig;
-
-void main_load_config(char* PERSISTENT_FILE);
-
-// Function declaration for loading configuration from UFS
-void device_load_config(void);
+extern authorized_phone_t phone[MAX_AUTHORIZED_PHONES];
+extern device_config_t device_config;
+extern char second_password[SECOND_PASSWORD_LEN];
+extern char second_password_unicode[SECOND_PASSWORD_LEN * 4];
 
 // Define function pointer type for config updaters
 typedef bool (*config_setter_func_t)(char* config_buffer, void* user_data);
-bool update_primary_password_fixed(char* config_string, void* user_data);
-bool update_phone_number_fixed(char* config_string, void* user_data);
-bool update_phone_enable_fixed(char* config_string, void* user_data);
-bool update_second_pass(char* config_string, void* user_data);
-bool update_alarm_bat_en(char* config_string, void* user_data);
-bool update_device_phone(char* config_string, void* user_data);
-bool update_android_ver(char* config_string, void* user_data);
-bool update_imei(char* config_string, void* user_data);
-bool update_ip(char* config_string, void* user_data);
-bool update_port(char* config_string, void* user_data);
-void save_selected_config(char* PERSISTENT_FILE, config_setter_func_t setter_func, void* user_data);
-void save_main_config(char* PERSISTENT_FILE);
+
+/**
+ * @brief Load configuration data from UFS file into a pre-allocated buffer.
+ * @param persistent_file Path to the configuration file (e.g., "config.txt")
+ * @param config_buffer   Pointer to destination buffer (must be at least buffer_size bytes)
+ * @param buffer_size     Number of bytes to read (should match file size, e.g., MAIN_CONFIG_END)
+ * @return true if loaded successfully, false otherwise
+ */
+bool load_config_from_ufs(const char* persistent_file, char* config_buffer, u32 buffer_size);
+
+void main_load_config(char* persistent_file);
+void device_load_config(void);
+
+
+
+/**
+ * @brief Update config buffer and save to UFS file.
+ * @param config_buffer     Pointer to config buffer (must be pre-loaded if from file)
+ * @param buffer_size       Total size of config buffer (e.g., MAIN_CONFIG_END)
+ * @param persistent_file   Path to UFS config file
+ * @param setter_func       Function to update a field in the buffer
+ * @param user_data         Data passed to setter function
+ * @param load_from_file    If true, load buffer from file first
+ */
+static void save_config_internal(
+    char* config_buffer,
+    u32 buffer_size,
+    const char* persistent_file,
+    config_setter_func_t setter_func,
+    void* user_data,
+    bool load_from_file
+);
+
+/**
+ * @brief Update a specific field in the config buffer and save it back to UFS.
+ * @param buffer            Config buffer containing data to update
+ * @param persistent_file   Path to UFS config file
+ * @param setter_func       Function to update a field in the buffer
+ * @param user_data         Data passed to setter function
+ */
+void save_selected_config_from_string(
+    char* buffer,
+    const char* persistent_file,
+    config_setter_func_t setter_func,
+    void* user_data
+);
+
+/**
+ * @brief Load config from UFS, update a specific field, and save back to UFS.
+ * @param persistent_file   Path to UFS config file
+ * @param setter_func       Function to update a field in the buffer
+ * @param user_data         Data passed to setter function
+ */
+void save_selected_config_from_file(
+    const char* persistent_file,
+    config_setter_func_t setter_func,
+    void* user_data
+);
+
+/**
+ * @brief Save all configuration fields to UFS.
+ * @param persistent_file Path to the UFS configuration file
+ */
+void save_main_config(char* persistent_file);
+
 #endif // DEVICE_CONFIG_H

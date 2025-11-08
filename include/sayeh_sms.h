@@ -22,11 +22,6 @@
 //************************************************************************/
 
 /**
- * @brief Authorized phone number for SMS commands.
- */
-#define OWNER_PHONE_NUMBER "+989379315072"
-
-/**
  * @brief Maximum number of concatenated SMS buffer entries.
  */
 #define CON_SMS_BUF_MAX_CNT   (1)
@@ -85,8 +80,6 @@ typedef struct
 // * EXTERNAL GLOBAL VARIABLES
 //************************************************************************/
 
-extern char Text[];                          /**< Sample ASCII SMS text */
-extern char Text_FA[];                       /**< Sample Unicode SMS text (hex) */
 extern ConSMSStruct g_asConSMSBuf[CON_SMS_BUF_MAX_CNT]; /**< Concatenated SMS buffer */
 
 ///***********************************************************************

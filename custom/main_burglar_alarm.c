@@ -13,14 +13,6 @@
 #define  __Burglar_Alarm__
 #ifdef __Burglar_Alarm__
 
-#include "main_burglar_alarm.h"
-#include "sayeh_uart.h"
-#include "sayeh_sms.h"
-#include "sayeh_ufs.h"
-//#include "sayeh_fota.h"
-#include "device_load_config.h"
-#include "sayeh_text_parser.h"
-
 // RIL and system headers
 #include "ril.h"
 #include "ril_sms.h"
@@ -41,6 +33,14 @@
 // Custom configuration
 #include "custom_feature_def.h"
 #include "fota_main.h"
+//#include "device_load_config.h"
+#include "main_burglar_alarm.h"
+#include "sayeh_uart.h"
+#include "sayeh_sms.h"
+#include "sayeh_ufs.h"
+//#include "sayeh_fota.h"
+#include "device_load_config.h"
+#include "sayeh_text_parser.h"
 
 #if (defined(__OCPU_RIL_SUPPORT__) && defined(__OCPU_RIL_SMS_SUPPORT__))
 
@@ -98,7 +98,7 @@ void proc_main_task(s32 iTaskID)
     APP_DEBUG("<-- Ver:0.1 -->\r\n");
 
     // Save
-    save_array_to_ufs(MAIN_CONFING_FILE, array_temp, Ql_strlen(array_temp));
+    save_array_to_ufs(MAIN_CONFIG_FILE, array_temp, Ql_strlen(array_temp));
 
 	// Load previously saved data from UFS
     device_load_config();
@@ -106,18 +106,34 @@ void proc_main_task(s32 iTaskID)
 
 
 
-    Ql_strncpy(Phone[0].Password,"456789", strlen("456789"));
-	Ql_strncpy(Phone[1].Number,"09379315072", strlen("09379315072"));
-    Phone[1].Enable = 1;
+
+	Ql_strncpy(phone[1].number,"9379315072", Ql_strlen("9379315072"));
+	Ql_strncpy(phone[2].number,"9379315072", Ql_strlen("9379315072"));
+	Ql_strncpy(phone[3].number,"9379315072", Ql_strlen("9379315072"));
+    Ql_strncpy(phone[0].password,"456789", Ql_strlen("456789"));
+    Ql_strncpy(phone[1].password,"456789", Ql_strlen("456789"));
+    Ql_strncpy(phone[2].password,"456789", Ql_strlen("456789"));
+    Ql_strncpy(phone[3].password,"456789", Ql_strlen("456789"));
+    phone[1].enable = 1;
+    phone[2].enable = 1;
+    phone[3].enable = 1;
+    device_config.alarm_bat_en = 1;
+    Ql_strncpy(device_config.second_password,"159753",Ql_strlen("159753"));
+    Ql_strncpy(device_config.device_phone,"09158052858",Ql_strlen("09158052858"));
+    Ql_strncpy(device_config.android_ver,"1.0",Ql_strlen("1.0"));
+    Ql_strncpy(device_config.imei,"862846043274995",Ql_strlen("862846043274995"));
+    Ql_strncpy(device_config.ip,"sayeh.ir",Ql_strlen("sayeh.ir"));
+    Ql_strncpy(device_config.port,"12345",Ql_strlen("12345"));
+
 
 //    save_selected_config(MAIN_CONFING_FILE,update_primary_password_fixed,&(u8){0});
 //    save_selected_config(MAIN_CONFING_FILE,update_phone_number_fixed,&(u8){1});
 //    save_selected_config(MAIN_CONFING_FILE,update_phone_enable_fixed,&(u8){1});
 
-    save_main_config(MAIN_CONFING_FILE);
+    save_main_config(MAIN_CONFIG_FILE);
 
 
-    APP_DEBUG("\r\n Buffer = %s\r\n", Buffer_Temp);
+
 
 
 

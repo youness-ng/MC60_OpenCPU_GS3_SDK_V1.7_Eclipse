@@ -14,49 +14,19 @@
 
 // Application modules
 #include "main_burglar_alarm.h"
+#include "device_load_config.h"
 #include "sayeh_sms.h"
 #include "sayeh_uart.h"
+
 
 ///***********************************************************************
 // * GLOBAL DATA DEFINITIONS
 //************************************************************************/
-/**
- * @brief Sample ASCII message for testing.
- */
-char Text[] = "Hello from MC60! sms1 sms1 sms1 sms1  sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms1 sms2 sms2 sms2 sms2  sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 sms2 END";
-
-/**
- * @brief Sample Persian (Farsi) message in Unicode hex format.
- */
-char Text_FA[] = "062F0633062A06AF062706470020063106480634064600200634062F002E";
 
 /**
  * @brief Buffer for managing concatenated SMS segments.
  */
 ConSMSStruct g_asConSMSBuf[CON_SMS_BUF_MAX_CNT];
-
-/**
- * @brief List of authorized phone numbers.
- */
-const char* g_allowedNumbers[] = {
-    "+989379315072",
-    "+989379315072"
-};
-
-/**
- * @brief Count of authorized phone numbers.
- */
-const int g_allowedNumbersCount = 2;
-
-/**
- * @brief Secondary password for SMS authentication (ASCII).
- */
-char Password_2nd[] = "12345 ";
-
-/**
- * @brief Secondary password for SMS authentication (Unicode hex).
- */
-char Password_2nd_Unicode[] = "003100320033003400350020";
 
 /*****************************************************************************
  * FUNCTION
@@ -901,8 +871,8 @@ bool IsNumberAllowed(const char* phoneNumber)
     if(phoneNumber == NULL) return false;
 
     // Iterate through all allowed numbers and check for partial match
-    for(int i = 0; i < g_allowedNumbersCount; i++) {
-        if(Ql_strstr(phoneNumber, g_allowedNumbers[i]) != NULL) {
+    for(int i = 0; i < MAX_AUTHORIZED_PHONES; i++) {
+        if(Ql_strstr(phoneNumber, phone[i].number) != NULL) {
             return true;
         }
     }
@@ -997,8 +967,8 @@ bool GetSMSDetails(u32 nIndex, SmsData *pSmsData, bool filterNumbers)
     // FAST EXIT: Immediately reject unauthorized numbers when filtering is enabled
     // This optimization prevents unnecessary processing of unwanted SMS
     if (filterNumbers && !IsNumberAllowed(pDeliverTextInfo->oa)
-        && Ql_strncmp(pDeliverTextInfo->data, Password_2nd, Ql_strlen(Password_2nd))
-        && Ql_strncmp(pDeliverTextInfo->data, Password_2nd_Unicode, Ql_strlen(Password_2nd_Unicode)))
+        && Ql_strncmp(pDeliverTextInfo->data, device_config.second_password, Ql_strlen(device_config.second_password))
+        && Ql_strncmp(pDeliverTextInfo->data, second_password_unicode, Ql_strlen(second_password_unicode)))
     {
         APP_DEBUG("BLOCKED: SMS from unauthorized number: %s\r\n", pDeliverTextInfo->oa);
         Ql_MEM_Free(pTextInfo);

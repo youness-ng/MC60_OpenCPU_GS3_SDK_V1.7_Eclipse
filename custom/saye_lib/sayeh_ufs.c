@@ -33,11 +33,6 @@
 //************************************************************************/
 
 /**
- * @brief Global buffer for storing dynamic data (e.g., received SMS).
- */
-char Buffer_Temp[5000];
-
-/**
  * @brief Length of data currently stored in @ref array.
  */
 u32 array_len = 0;
