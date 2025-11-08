@@ -6,6 +6,7 @@
 #include "ql_common.h"
 #include "ril.h"
 #include "ql_fs.h"
+#include "ql_error.h"
 
 // =============================================================================
 // CUSTOM DRIVERS
@@ -54,7 +55,7 @@ char second_password_unicode[SECOND_PASSWORD_LEN * 4] = {0};
 /**
  * @brief Load owner phone (Phone[0]) configuration from raw buffer.
  */
-static void load_owner_phones(char* data_read) {
+static void load_owner_phones(const char* data_read) {
 	phone[0].enable = DEACTIVE;
     Ql_strcpy(phone[0].number, "9");
     Ql_strcpy(phone[0].password, "1234");
@@ -103,7 +104,7 @@ static void load_owner_phones(char* data_read) {
 /**
  * @brief Load a single user phone (indices 1 to MAX_AUTHORIZED_PHONES - 1).
  */
-static void load_user_phones(char* data_read, u8 phone_index) {
+static void load_user_phones(const char* data_read, u8 phone_index) {
 	phone[phone_index].enable = DEACTIVE;
     Ql_strcpy(phone[phone_index].number, "9");
     Ql_strcpy(phone[phone_index].password, "0");
@@ -133,7 +134,7 @@ static void load_user_phones(char* data_read, u8 phone_index) {
 /**
  * @brief Load all user phones (indices 1 to MAX_AUTHORIZED_PHONES - 1).
  */
-static void load_users_phones(char* data_read) {
+static void load_users_phones(const char* data_read) {
     for (u8 i = 1; i < MAX_AUTHORIZED_PHONES; i++) {
         load_user_phones(data_read, i);
     }
@@ -142,7 +143,7 @@ static void load_users_phones(char* data_read) {
 /**
  * @brief Load global device configuration from raw buffer.
  */
-static void load_global_config(char* data_read) {
+static void load_global_config(const char* data_read) {
     if (data_read == NULL) return;
 
     char alarm_char = data_read[ALARM_BAT_EN_START];
@@ -156,6 +157,10 @@ static void load_global_config(char* data_read) {
 
     Sy_strlcpy(device_config.android_ver, data_read + ANDROID_VER_START, ANDROID_VER_LEN);
     Sy_strlcpy(device_config.imei, data_read + IMEI_START, IMEI_LEN);
+    u32 len_imei = Ql_strlen(device_config.imei);
+    if (len_imei <= MIN_VALID_IMEI || len_imei >= MAX_VALID_IMEI) {
+        device_config.imei[0] = '\0';
+    }
 
     Sy_strlcpy(device_config.ip, data_read + IP_START, IP_LEN);
     if (Ql_strlen(device_config.ip) == 0) {
@@ -180,18 +185,63 @@ static void load_global_config(char* data_read) {
 // =============================================================================
 
 /**
+ * @brief Load configuration from buffer (or apply defaults if buffer is empty).
+ *
+ * @param config_buffer Pointer to config string (can be NULL or empty for defaults)
+ * @param is_default    true if loading hard-coded defaults (for logging clarity)
+ */
+static void load_config_from_buffer(const char* config_buffer, bool is_default) {
+    if (is_default) {
+        APP_DEBUG("\r\n[CONFIG] Applying hard-coded default configuration.\r\n");
+    } else {
+        APP_DEBUG("\r\n[CONFIG] Parsing configuration from buffer:\r\n[%s]\r\n",
+                  config_buffer ? config_buffer : "<NULL>");
+    }
+
+    // Reset all config to safe defaults first
+    Ql_memset(&phone, 0, sizeof(phone));
+    Ql_memset(&device_config, 0, sizeof(device_config));
+
+    // Load sections
+    load_owner_phones(config_buffer);
+    load_users_phones(config_buffer);
+    load_global_config(config_buffer);
+
+    APP_DEBUG("[CONFIG] Loading completed.\r\n");
+}
+
+/**
  * @brief Main configuration loader from UFS file.
  */
 void main_load_config(char* persistent_file) {
-	char buffer_temp[MAIN_CONFIG_END];
+    APP_DEBUG("\r\n[CONFIG] Loading config from file: %s\r\n", persistent_file);
 
-//    Ql_memset(buffer_temp, 0, sizeof(buffer_temp));
-    load_array_from_ufs(persistent_file, buffer_temp, MAIN_CONFIG_END);
-    APP_DEBUG("\r\n Memory: %s\r\n", buffer_temp);
+    char buffer_temp[MAIN_CONFIG_END] = {0};
 
-    load_owner_phones(buffer_temp);
-    load_users_phones(buffer_temp);
-    load_global_config(buffer_temp);
+    s32 ret = Ql_FS_Check(persistent_file);
+    if (ret != QL_RET_OK) {
+        APP_DEBUG("[CONFIG] File not found. Creating with default values.\r\n");
+
+        const char* default_cfg =
+            "9379315072  ,1234           ,1,"
+            "9158052858  ,               ,0,"
+            "            ,               ,0,"
+            "            ,               ,0,"
+            "12345          ,1,            ,0       ,"
+            "869531071911444 ,www.sayehgps.ir                 ,13421     ,";
+
+        if (save_array_to_ufs(persistent_file, default_cfg, Ql_strlen(default_cfg))) {
+            APP_DEBUG("[CONFIG] Default config saved to UFS successfully.\r\n");
+            load_config_from_buffer(default_cfg, false); // parse the string we just saved
+        } else {
+            APP_DEBUG("[CONFIG] Failed to save default config to UFS!\r\n");
+            load_config_from_buffer(NULL, true); // fallback: hard-coded defaults
+        }
+    } else {
+        APP_DEBUG("[CONFIG] File exists. Loading from UFS...\r\n");
+        load_array_from_ufs(persistent_file, buffer_temp, sizeof(buffer_temp));
+        load_config_from_buffer(buffer_temp, false);
+    }
 }
 
 /**
@@ -385,7 +435,7 @@ bool load_config_from_ufs(const char* persistent_file, char* config_buffer, u32 
     return true;
 }
 
-static void save_config_internal(
+static bool save_config_internal(
     char* config_buffer,
     u32 buffer_size,
     const char* persistent_file,
@@ -393,32 +443,35 @@ static void save_config_internal(
     void* user_data,
     bool load_from_file
 ) {
-    if (!config_buffer || !persistent_file || !setter_func) return;
+    if (!config_buffer || !persistent_file || !setter_func) return false;
 
     if (load_from_file) {
         if (!load_config_from_ufs(persistent_file, config_buffer, buffer_size)) {
-            return;
+            return false;
         }
     }
 
     if (setter_func(config_buffer, user_data)) {
         if (save_array_to_ufs(persistent_file, config_buffer, buffer_size)) {
-            // APP_DEBUG("Config saved successfully!\r\n");
+            APP_DEBUG("Config saved successfully!\r\n");
         } else {
             APP_DEBUG("Failed to save config to UFS!\r\n");
+            return false;
         }
     } else {
         APP_DEBUG("Setter function rejected update.\r\n");
+        return false;
     }
+    return true;
 }
 
-void save_selected_config_from_string(char* buffer, const char* persistent_file, config_setter_func_t setter_func, void* user_data) {
-    save_config_internal(buffer, MAIN_CONFIG_END, persistent_file, setter_func, user_data, false);
+bool save_selected_config_from_string(char* buffer, const char* persistent_file, config_setter_func_t setter_func, void* user_data) {
+    return save_config_internal(buffer, MAIN_CONFIG_END, persistent_file, setter_func, user_data, false);
 }
 
-void save_selected_config_from_file(const char* persistent_file, config_setter_func_t setter_func, void* user_data) {
+bool save_selected_config_from_file(const char* persistent_file, config_setter_func_t setter_func, void* user_data) {
 	char buffer_temp[MAIN_CONFIG_END];
-    save_config_internal(buffer_temp, MAIN_CONFIG_END, persistent_file, setter_func, user_data, true);
+    return save_config_internal(buffer_temp, MAIN_CONFIG_END, persistent_file, setter_func, user_data, true);
 }
 
 void save_main_config(char* persistent_file) {
@@ -440,4 +493,29 @@ void save_main_config(char* persistent_file) {
     save_selected_config_from_string(buffer_temp, persistent_file, update_port, NULL);
 
     APP_DEBUG("\r\n Buffer = %s\r\n", buffer_temp);
+}
+
+
+bool get_imei(void){
+	s32 imei_len = 0;
+	char imei_buf[IMEI_LEN] = {0};
+
+	s32 ret = RIL_GetIMEI(imei_buf);
+	if (ret == RIL_AT_SUCCESS && imei_buf > 0) {
+		Ql_memmove(imei_buf,imei_buf+2,IMEI_LEN-1);
+		imei_buf[IMEI_LEN-1] = '\0';
+
+		Sy_strlcpy(device_config.imei, imei_buf, IMEI_LEN);
+		if(save_selected_config_from_file(MAIN_CONFIG_FILE, update_imei, NULL) == true){
+			APP_DEBUG("IMEI: %s\r\n", imei_buf);
+		}
+		else{
+			APP_DEBUG("Failed to save IMEI\r\n");
+			return false;
+		}
+	} else {
+		APP_DEBUG("Failed to get IMEI (err=%d)\r\n", ret);
+		return false;
+	}
+	return true;
 }

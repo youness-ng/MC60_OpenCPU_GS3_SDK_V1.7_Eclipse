@@ -35,14 +35,14 @@
 /**
  * @brief Length of data currently stored in @ref array.
  */
-u32 array_len = 0;
+//u32 array_len = 0;
 
 /**
  * @brief Constant license/disclaimer text embedded in firmware.
  *
  * Used for demonstration or backup purposes.
  */
-const char array_temp[5000] = "9379315072  ,1234           ,1,9158052858  ,               ,0,            ,               ,0,            ,               ,0,12345          ,1,            ,0       ,869531071911444 ,www.sayehgps.ir                 ,13421     ,";
+//const char array_temp[5000] = "9379315072  ,1234           ,1,9158052858  ,               ,0,            ,               ,0,            ,               ,0,12345          ,1,            ,0       ,869531071911444 ,www.sayehgps.ir                 ,13421     ,";
 //	NameRemote[0]:0031,NameRemote[1]:0032,NameRemote[2]:0033,NameRemote[3]:0034,NameRemote[4]:0035,NameRemote[5]:0036,NameRemote[6]:0037,NameRemote[7]:0038,\
 //	Remote[0][0]:209,Remote[0][1]:53,Remote[0][2]:128,Remote[0][3]:5,Remote[1][0]:147,Remote[1][1]:204,Remote[1][2]:16,Remote[1][3]:5,Remote[1][4] = 254,\
 //	Remote[2][0]:0,Remote[2][1]:0,Remote[2][2]:0,Remote[2][3]:0,Remote[3][0]:0,Remote[3][1]:0,Remote[3][2]:0,Remote[3][3]:0,\

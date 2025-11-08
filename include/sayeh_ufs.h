@@ -28,8 +28,8 @@
 // * EXTERNAL GLOBAL VARIABLES
 //************************************************************************/
 
-extern u32 array_len;                   /**< Current length of data in @ref array. */
-extern const char array_temp[5000];     /**< Embedded static text (e.g., license notice). */
+//extern u32 array_len;                   /**< Current length of data in @ref array. */
+//extern const char array_temp[5000];     /**< Embedded static text (e.g., license notice). */
 
 ///***********************************************************************
 // * FUNCTION DECLARATIONS

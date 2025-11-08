@@ -142,6 +142,8 @@ extern char second_password_unicode[SECOND_PASSWORD_LEN * 4];
 // Define function pointer type for config updaters
 typedef bool (*config_setter_func_t)(char* config_buffer, void* user_data);
 
+bool get_imei(void);
+
 /**
  * @brief Load configuration data from UFS file into a pre-allocated buffer.
  * @param persistent_file Path to the configuration file (e.g., "config.txt")
@@ -165,7 +167,7 @@ void device_load_config(void);
  * @param user_data         Data passed to setter function
  * @param load_from_file    If true, load buffer from file first
  */
-static void save_config_internal(
+static bool save_config_internal(
     char* config_buffer,
     u32 buffer_size,
     const char* persistent_file,
@@ -181,7 +183,7 @@ static void save_config_internal(
  * @param setter_func       Function to update a field in the buffer
  * @param user_data         Data passed to setter function
  */
-void save_selected_config_from_string(
+bool save_selected_config_from_string(
     char* buffer,
     const char* persistent_file,
     config_setter_func_t setter_func,
@@ -194,7 +196,7 @@ void save_selected_config_from_string(
  * @param setter_func       Function to update a field in the buffer
  * @param user_data         Data passed to setter function
  */
-void save_selected_config_from_file(
+bool save_selected_config_from_file(
     const char* persistent_file,
     config_setter_func_t setter_func,
     void* user_data

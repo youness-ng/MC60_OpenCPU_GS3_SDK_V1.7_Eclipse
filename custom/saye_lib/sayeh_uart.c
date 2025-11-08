@@ -61,20 +61,20 @@ static void proc_handle(char *pData, s32 len);
  */
 static void proc_handle(char *pData, s32 len) {
 #if DEBUG_ENABLE > 0
-    if (Ql_strncmp(pData, "Save:", 5) == 0) {
-        APP_DEBUG("Save USART: %s (len=%d)\r\n", array_temp, Ql_strlen(array_temp));
-        save_array_to_ufs(MAIN_CONFIG_FILE, array_temp, Ql_strlen(array_temp));
-    }
-    else if (Ql_strncmp(pData, "start fota=", 11) == 0) {
-        ST_GprsConfig apnCfg;
-        Ql_memset(&apnCfg, 0, sizeof(apnCfg));
-        Ql_memcpy(apnCfg.apnName, APN, Ql_strlen(APN));
-        Ql_memcpy(apnCfg.apnUserId, USERID, Ql_strlen(USERID));
-        Ql_memcpy(apnCfg.apnPasswd, PASSWD, Ql_strlen(PASSWD));
-
-        APP_DEBUG("\r\n<-- URL: %s -->\r\n", APP_BIN_URL);
-        APP_DEBUG("\r\n<-- StartUpgrade: %u -->\r\n", Ql_FOTA_StartUpgrade((u8*)APP_BIN_URL, &apnCfg, NULL));
-    }
+//    if (Ql_strncmp(pData, "Save:", 5) == 0) {
+//        APP_DEBUG("Save USART: %s (len=%d)\r\n", array_temp, Ql_strlen(array_temp));
+//        save_array_to_ufs(MAIN_CONFIG_FILE, array_temp, Ql_strlen(array_temp));
+//    }
+//    else if (Ql_strncmp(pData, "start fota=", 11) == 0) {
+//        ST_GprsConfig apnCfg;
+//        Ql_memset(&apnCfg, 0, sizeof(apnCfg));
+//        Ql_memcpy(apnCfg.apnName, APN, Ql_strlen(APN));
+//        Ql_memcpy(apnCfg.apnUserId, USERID, Ql_strlen(USERID));
+//        Ql_memcpy(apnCfg.apnPasswd, PASSWD, Ql_strlen(PASSWD));
+//
+//        APP_DEBUG("\r\n<-- URL: %s -->\r\n", APP_BIN_URL);
+//        APP_DEBUG("\r\n<-- StartUpgrade: %u -->\r\n", Ql_FOTA_StartUpgrade((u8*)APP_BIN_URL, &apnCfg, NULL));
+//    }
 #endif
 }
 
