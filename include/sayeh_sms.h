@@ -65,14 +65,17 @@ typedef struct
     bool abSegValid[CON_SMS_MAX_SEG];            /**< Segment validity flags */
 } ConSMSStruct;
 
+
+#define SMS_QUEUE_SIZE 4  // تعداد پیامک‌های قابل نگهداری (2, 4, 8 — توان 2 بهتر است)
+
 /**
  * @brief Structured SMS data container.
  */
 typedef struct
 {
-    char message[CON_SMS_SEG_MAX_BYTE];                    /**< SMS content */
     char senderNumber[RIL_SMS_PHONE_NUMBER_MAX_LEN];       /**< Sender number */
     char dateTime[RIL_SMS_TIME_STAMP_STR_MAX_LEN];         /**< Timestamp */
+    char message[CON_SMS_SEG_MAX_BYTE];                    /**< SMS content */
     bool isValid;                                          /**< Validity flag */
 } SmsData;
 
@@ -110,7 +113,7 @@ extern void SMS_Send_unicode(char* strTextMsg, char* strPhNum);
  * @param data   Buffer to process
  * @param length Max length to process
  */
-extern void ConvertAsciiCodes(unsigned char* data, u16 length);
+extern void ConvertAsciiCodes(char* data, u16 length);
 
 /**
  * @brief Reads and parses SMS from storage into structured data.
@@ -139,5 +142,65 @@ extern void SMS_TextMode_Read(u32 nIndex);
 extern void SMS_TextMode_Send(void);
 extern void SMS_PDUMode_Read(u32 nIndex);
 extern void SMS_PDUMode_Send(void);
+
+//---------------------------------------------------------------
+
+/**
+ * @file sms_queue.h
+ * @brief Circular buffer interface for SMS message queuing
+ * @note  Thread-safe for Quectel OpenCPU's cooperative RTOS (MC60/M66)
+ *        No dynamic memory allocation - all operations use static buffer
+ */
+
+
+
+/**
+ * @brief Push SMS message to circular buffer
+ * @param sms [IN] Pointer to SmsData structure to enqueue
+ * @return TRUE on success, FALSE if queue is full or sms is NULL
+ * @note  - Copies SMS data (does not store pointer)
+ *         - FIFO ordering guaranteed
+ *         - O(1) constant time operation
+ * @warning Caller must ensure sms points to valid SmsData structure
+ */
+bool SmsQueue_Push(const SmsData* sms);
+
+/**
+ * @brief Pop SMS message from circular buffer
+ * @param out [OUT] Pointer to SmsData structure to receive dequeued message
+ * @return TRUE on success, FALSE if queue is empty or out is NULL
+ * @note  - Preserves FIFO order (first-in-first-out)
+ *         - Caller must provide valid memory for 'out' parameter
+ *         - O(1) constant time operation
+ * @warning out buffer must be large enough for SmsData structure
+ */
+bool SmsQueue_Pop(SmsData* out);
+
+/**
+ * @brief Check if SMS queue is empty
+ * @return TRUE if queue contains no messages, FALSE otherwise
+ * @note  - O(1) constant time operation
+ *         - Safer than comparing head/tail pointers (handles wrap-around)
+ */
+bool SmsQueue_IsEmpty(void);
+
+/**
+ * @brief Check if SMS queue is full
+ * @return TRUE if queue has reached SMS_QUEUE_SIZE capacity, FALSE otherwise
+ * @note  - O(1) constant time operation
+ *         - Returns TRUE when g_count == SMS_QUEUE_SIZE
+ */
+bool SmsQueue_IsFull(void);
+
+/**
+ * @brief Get current number of messages in queue
+ * @return Current message count (0 to SMS_QUEUE_SIZE)
+ * @note  - O(1) constant time operation
+ *         - Useful for debug logging and flow control
+ * @example
+ *   APP_DEBUG("SMS Queue: %d/%d messages\r\n",
+ *             SmsQueue_Count(), SMS_QUEUE_SIZE);
+ */
+u32 SmsQueue_Count(void);
 
 #endif // __SAYEH_SMS_H__

@@ -14,6 +14,9 @@
 #define false   0
 #endif
 
+//#define TASK_ID_SMS_ANALYZER 12
+#define MSG_ID_SMS_AVAILABLE 0x1100
+
 ///***********************************************************************
 // * STRUCT TYPE DEFINITIONS
 //************************************************************************/

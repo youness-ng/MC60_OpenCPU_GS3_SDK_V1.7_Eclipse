@@ -94,7 +94,7 @@ extract_result_t text_extract_until_end(
 );
 
 /**
- * @brief Extract command from SMS text (e.g., "CMD:ALARM ON" → "ALARM").
+ * @brief Extract command from SMS text (e.g., "CMD:ALARM ON" â†’ "ALARM").
  *
  * @param[in]  sms_text   Full SMS message string.
  * @param[out] command    Output buffer for the extracted command.
@@ -106,7 +106,7 @@ bool sms_extract_command(const char* sms_text, char* command, u32 cmd_size);
 /**
  * @brief Extract a named parameter value from SMS text.
  *
- * Example: sms_text = "PHONE:09123456789 TIME:1200", param_name = "PHONE" → value = "09123456789"
+ * Example: sms_text = "PHONE:09123456789 TIME:1200", param_name = "PHONE" â†’ value = "09123456789"
  *
  * @param[in]  sms_text     Full SMS message string.
  * @param[in]  param_name   Name of the parameter (e.g., "PHONE").
@@ -117,9 +117,53 @@ bool sms_extract_command(const char* sms_text, char* command, u32 cmd_size);
 bool sms_extract_parameter(const char* sms_text, const char* param_name, char* value, u32 value_size);
 
 
+/**
+ * @brief Converts UTF-8 string to UTF-16 hex string (e.g., "سلام" → "0633064406270645")
+ * @param dst      [OUT] Buffer for hex output (must be ≥ 4 * strlen(src) + 1)
+ * @param src      [IN]  Null-terminated UTF-8 string
+ * @param dst_size [IN]  Size of destination buffer in bytes
+ * @return 1 on success, 0 on error (invalid UTF-8 or buffer overflow)
+ *
+ * @note  - Handles BMP characters (U+0000 to U+FFFF) and surrogate pairs (U+10000+)
+ *         - Output is uppercase hex (e.g., "0633", not "0633")
+ *         - Uses Ql_sprintf internally (safe for OpenCPU)
+ */
 u8 utf8_to_utf16_hex(char* dst, const char* src, u32 dst_size);
 
+/**
+ * @brief Converts UTF-8 string to UTF-16 hex using internal static buffer
+ * @param src [IN] Null-terminated UTF-8 string
+ * @return Pointer to static buffer containing hex string, or NULL on error
+ *
+ * @warning - Return value is valid ONLY until next function call
+ *           - NOT thread-safe (but safe in OpenCPU's cooperative RTOS)
+ *           - Max input: ~60 Arabic/Persian characters (output ≤ 480 bytes)
+ *           - Buffer size: 512 bytes (sufficient for SMS messages)
+ *
+ * @example
+ *   char* hex = ascii_to_utf16_hex("تست");
+ *   if (hex) APP_DEBUG("Hex: %s\r\n", hex); // Output: "062A0633062A"
+ */
+char* ascii_to_utf16_hex(const char* src);
+
+/**
+ * @brief Safe string copy with length limitation (like POSIX strlcpy)
+ * @param des         [OUT] Destination buffer
+ * @param src         [IN]  Source string
+ * @param len         [IN]  Maximum number of bytes to copy (including null terminator)
+ * @note  Always null-terminates destination
+ *        If src length ≥ len, copies (len-1) bytes + null terminator
+ */
 void Sy_strlcpy(char* des, const char* src, const u32 len);
+
+/**
+ * @brief Safe string concatenation with total buffer size check
+ * @param des          [IN/OUT] Destination buffer (must be null-terminated)
+ * @param src          [IN]     Source string to append
+ * @param total_size   [IN]     Total size of destination buffer
+ * @note  Preserves null termination
+ *        If insufficient space, truncates and null-terminates
+ */
 void Sy_strlcat(char* des, const char* src, const u32 total_size);
 
 #endif // SAYEH_TEXT_PARSER_H

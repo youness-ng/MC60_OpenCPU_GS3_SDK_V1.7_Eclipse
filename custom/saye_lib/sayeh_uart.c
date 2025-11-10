@@ -28,6 +28,7 @@
 #include "sayeh_ufs.h"
 #include "sayeh_fota.h"
 #include "fota_main.h"
+#include "sayeh_sms.h"
 
 ///***********************************************************************
 // * GLOBAL VARIABLES
@@ -53,14 +54,47 @@ static void proc_handle(char *pData, s32 len);
  * @brief Processes incoming UART commands.
  *
  * Supported commands:
- * - "Save:..." → saves embedded license text to UFS
- * - "start fota=..." → initiates FOTA upgrade
+ * - "Save:..." â†’ saves embedded license text to UFS
+ * - "start fota=..." â†’ initiates FOTA upgrade
  *
  * @param pData Pointer to received data
  * @param len   Length of received data
  */
 static void proc_handle(char *pData, s32 len) {
 #if DEBUG_ENABLE > 0
+
+
+
+
+	if (Ql_strncmp(pData, "Queue", 5) == 0) {
+
+		SmsData extractedSms;
+//		if(GetSMSDetails((taskMsg.param2), &extractedSms, TRUE)){
+
+		Sy_strlcpy(extractedSms.message,"062A0633062A0020062F063106CC06270641062A",sizeof(extractedSms.message));
+
+			ConvertAsciiCodes(extractedSms.message,CON_SMS_SEG_MAX_BYTE);
+
+				// ✅ اضافه کردن به صف
+				if (SmsQueue_Push(&extractedSms)) {
+					APP_DEBUG("[MAIN] ✅ SMS queued (total: %d)\r\n", SmsQueue_Count());
+
+					// ➕ ارسال یک پیام برای بیدار کردن تحلیل‌گر (حتی اگر در حال کار باشد)
+					if(Ql_OS_SendMessage(3, 0x55AA, 0, 0)){
+						APP_DEBUG("\r\n<--failed!!, Ql_OS_SendMessage-->\r\n");
+					}
+					else{
+						APP_DEBUG("\r\n<--send!!, Ql_OS_SendMessage-->\r\n");
+					}
+				} else {
+					APP_DEBUG("[MAIN] ⚠️ SMS queue full! Dropping SMS.\r\n");
+					// می‌توانید SMS را در UFS ذخیره کنید، یا لاگ کنید
+				}
+//			}
+
+	}
+
+
 //    if (Ql_strncmp(pData, "Save:", 5) == 0) {
 //        APP_DEBUG("Save USART: %s (len=%d)\r\n", array_temp, Ql_strlen(array_temp));
 //        save_array_to_ufs(MAIN_CONFIG_FILE, array_temp, Ql_strlen(array_temp));

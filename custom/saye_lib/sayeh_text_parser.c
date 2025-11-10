@@ -196,16 +196,99 @@ u8 utf8_to_utf16_hex(char* dst, const char* src, u32 dst_size) {
     return 0;
 }
 
-void Sy_strlcpy(char* des, const char* src, const u32 len){
-	Ql_strncpy(des, src, len);
-	des[len - 1] = '\0';
+/**
+ * @brief Converts UTF-8 string to UTF-16 hex using internal static buffer
+ * @see ascii_to_utf16_hex() in utils.h for full documentation
+ *
+ * Implementation notes:
+ *   - Uses static buffer to avoid heap allocation (critical for MC60)
+ *   - Buffer size (512) chosen for SMS use case:
+ *       160 GSM chars → max 120 UTF-8 chars → 960 hex digits → 961 bytes needed
+ *       BUT: MC60 SMS segments limit Persian to ~70 chars → 560 hex digits (safe)
+ *   - Returns NULL immediately on invalid input (defensive programming)
+ */
+char* ascii_to_utf16_hex(const char* src) {
+    static char s_buf[512];
+    if (src && utf8_to_utf16_hex(s_buf, src, sizeof(s_buf))) {
+        return s_buf;
+    }
+    return NULL;
 }
 
+/**
+ * @brief Safe string copy with guaranteed null-termination
+ * @note  Implements POSIX strlcpy behavior for Quectel OpenCPU environment
+ *
+ * @param des   [OUT] Destination buffer (must be pre-allocated)
+ * @param src   [IN]  Source null-terminated string
+ * @param len   [IN]  Size of destination buffer in bytes (MUST be > 0)
+ *
+ * @warning - Critical: len MUST be ≥ 1 (otherwise des[-1] = '\0' causes buffer underflow)
+ *           - Always null-terminates destination, even on truncation
+ *           - Safer than Ql_strncpy() which doesn't guarantee null termination
+ *
+ * @behavior:
+ *   - Copies at most (len-1) characters from src to des
+ *   - Always adds null terminator at des[len-1]
+ *   - If src length ≥ len: result is truncated but still null-terminated
+ *   - If src length < len: copies entire string + null terminator
+ *
+ * @example:
+ *   char buf[10];
+ *   Sy_strlcpy(buf, "12345678901", 10); // buf = "123456789\0"
+ */
+void Sy_strlcpy(char* des, const char* src, const u32 len) {
+    // Defensive programming: Prevent buffer underflow when len=0
+    if (len == 0) return;
+
+    // Copy up to (len-1) characters
+    Ql_strncpy(des, src, len - 1);
+
+    // GUARANTEED null termination at buffer end
+    // Critical fix for Ql_strncpy() which leaves buffer unterminated on truncation
+    des[len - 1] = '\0';
+}
+
+/**
+ * @brief Safe string concatenation with buffer overflow protection
+ * @note  Implements POSIX strlcat behavior for Quectel OpenCPU environment
+ *
+ * @param des         [IN/OUT] Destination buffer (MUST be null-terminated)
+ * @param src         [IN]     Source string to append
+ * @param total_size  [IN]     Total size of destination buffer in bytes
+ *
+ * @warning - Critical: des MUST be null-terminated before calling
+ *           - total_size MUST match actual buffer size (not strlen(des))
+ *           - Never use with uninitialized buffers
+ *
+ * @behavior:
+ *   - Appends src to existing des string
+ *   - Never writes beyond des[total_size-1]
+ *   - Always null-terminates result
+ *   - If insufficient space: truncates and null-terminates
+ *   - More efficient than repeated strcat() (O(1) des length calculation)
+ *
+ * @example:
+ *   char buf[20] = "Hello";
+ *   Sy_strlcat(buf, " World!", 20); // buf = "Hello World!\0"
+ *   Sy_strlcat(buf, " Extra text", 20); // buf = "Hello World! Extr\0" (truncated)
+ */
 void Sy_strlcat(char* des, const char* src, const u32 total_size) {
+    // Calculate current string length in destination
+    // Ql_strlen() is safe only if des is properly null-terminated
     u32 des_len = Ql_strlen(des);
+
+    // Check for available space (need ≥1 byte for null terminator)
     if (des_len < total_size - 1) {
+        // Append up to (total_size - des_len - 1) characters
+        // Ql_strncat() handles null termination of appended segment
         Ql_strncat(des, src, total_size - des_len - 1);
     }
+
+    // GUARANTEED null termination at absolute buffer end
+    // Critical safety net in case:
+    //   - des wasn't null-terminated initially
+    //   - Ql_strncat() behavior changed in future SDK versions
     des[total_size - 1] = '\0';
 }
 

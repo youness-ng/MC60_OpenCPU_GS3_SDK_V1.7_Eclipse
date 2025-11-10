@@ -663,7 +663,7 @@ void Hdlr_RecvNewSMS(u32 nIndex, bool bAutoReply)
  *
  * @return void
  */
-void ConvertAsciiCodes(unsigned char* data, u16 length)
+void ConvertAsciiCodes(char* data, u16 length)
 {
     // Process each character in the buffer
     for (u16 i = 0; i < length; i++) {
@@ -1151,5 +1151,105 @@ bool GetSMSDetails(u32 nIndex, SmsData *pSmsData, bool filterNumbers)
 }
 
 
+//-------------------------------------------------------------------------
 
+/**
+ * @file sms_queue.c
+ * @brief Thread-safe circular buffer for SMS message queuing
+ * @note  Designed for Quectel OpenCPU's cooperative RTOS (MC60/M66)
+ *        No mutex required since tasks yield cooperatively
+ */
 
+// Circular buffer storage for SMS messages
+// Size defined by SMS_QUEUE_SIZE (typically 2-4 for MC60 RAM constraints)
+static SmsData g_queue[SMS_QUEUE_SIZE];
+
+// Circular buffer control variables (must be volatile for cooperative RTOS)
+// - volatile ensures compiler doesn't optimize away memory reads/writes
+// - Critical for correctness when multiple tasks access queue
+static volatile u8 g_head = 0;   // Insertion index (next write position)
+static volatile u8 g_tail = 0;   // Extraction index (next read position)
+static volatile u8 g_count = 0;  // Current number of messages in queue
+
+/**
+ * @brief Push SMS message to circular buffer
+ * @param sms [IN] Pointer to SmsData structure to enqueue
+ * @return TRUE on success, FALSE if queue is full or invalid input
+ *
+ * @threadsafe In cooperative RTOS (no preemption), but NOT in preemptive systems
+ * @note  - FIFO ordering guaranteed
+ *         - SMS data is copied (not referenced) - safe for stack-allocated SMS
+ *         - O(1) constant time operation
+ */
+bool SmsQueue_Push(const SmsData* sms)
+{
+    // Input validation and queue full check
+    if (!sms || g_count >= SMS_QUEUE_SIZE) {
+        return FALSE; // Queue full or invalid pointer
+    }
+
+    // Copy SMS data to buffer (prevents pointer/reference issues)
+    // Using Ql_memcpy for OpenCPU compatibility (handles unaligned access)
+    Ql_memcpy(&g_queue[g_head], sms, sizeof(SmsData));
+
+    // Update circular buffer pointers (modular arithmetic)
+    // % SMS_QUEUE_SIZE ensures wrap-around at buffer boundaries
+    g_head = (g_head + 1) % SMS_QUEUE_SIZE;
+    g_count++;  // Atomic increment (safe in cooperative RTOS)
+
+    return TRUE;
+}
+
+/**
+ * @brief Pop SMS message from circular buffer
+ * @param out [OUT] Pointer to SmsData structure to receive dequeued message
+ * @return TRUE on success, FALSE if queue is empty or invalid output pointer
+ *
+ * @threadsafe In cooperative RTOS environment
+ * @note  - Preserves FIFO order
+ *         - Caller must provide valid memory for 'out' parameter
+ *         - O(1) constant time operation
+ */
+bool SmsQueue_Pop(SmsData* out)
+{
+    // Input validation and queue empty check
+    if (!out || g_count == 0) {
+        return FALSE; // Queue empty or invalid output pointer
+    }
+
+    // Copy SMS data from buffer to output structure
+    Ql_memcpy(out, &g_queue[g_tail], sizeof(SmsData));
+
+    // Update circular buffer pointers
+    g_tail = (g_tail + 1) % SMS_QUEUE_SIZE;
+    g_count--;  // Atomic decrement (safe in cooperative RTOS)
+
+    return TRUE;
+}
+
+/**
+ * @brief Check if SMS queue is empty
+ * @return TRUE if queue contains no messages, FALSE otherwise
+ * @note  O(1) constant time - uses counter instead of head/tail comparison
+ */
+bool SmsQueue_IsEmpty(void) {
+    return g_count == 0;
+}
+
+/**
+ * @brief Check if SMS queue is full
+ * @return TRUE if queue has reached SMS_QUEUE_SIZE capacity, FALSE otherwise
+ * @note  O(1) constant time - uses counter for efficiency
+ */
+bool SmsQueue_IsFull(void)  {
+    return g_count >= SMS_QUEUE_SIZE;
+}
+
+/**
+ * @brief Get current number of messages in queue
+ * @return Current message count (0 to SMS_QUEUE_SIZE)
+ * @note  O(1) constant time - direct counter access
+ */
+u32 SmsQueue_Count(void) {
+    return g_count;
+}

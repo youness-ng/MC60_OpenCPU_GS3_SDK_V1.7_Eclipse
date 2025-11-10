@@ -48,6 +48,8 @@
 // * MACRO CONSTANT DEFINITIONS
 //************************************************************************/
 
+#define TASK_ID_SMS_ANALYZER 12
+
 ///***********************************************************************
 // * STRUCT TYPE DEFINITIONS
 //************************************************************************/
@@ -63,9 +65,6 @@
 ///***********************************************************************
 // * MACRO FUNCTION DEFINITIONS
 //************************************************************************/
-
-
-
 
 
 
@@ -97,53 +96,7 @@ void proc_main_task(s32 iTaskID)
     APP_DEBUG("OpenCPU: Burglar Alarm\r\n");
     APP_DEBUG("<-- Ver:0.1 -->\r\n");
 
-    // Save
-//    save_array_to_ufs(MAIN_CONFIG_FILE, array_temp, Ql_strlen(array_temp));
-
-	// Load previously saved data from UFS
     device_load_config();
-
-
-
-
-
-//	Ql_strncpy(phone[1].number,"9379315072", Ql_strlen("9379315072"));
-//	Ql_strncpy(phone[2].number,"9379315072", Ql_strlen("9379315072"));
-//	Ql_strncpy(phone[3].number,"9379315072", Ql_strlen("9379315072"));
-//    Ql_strncpy(phone[0].password,"456789", Ql_strlen("456789"));
-//    Ql_strncpy(phone[1].password,"456789", Ql_strlen("456789"));
-//    Ql_strncpy(phone[2].password,"456789", Ql_strlen("456789"));
-//    Ql_strncpy(phone[3].password,"456789", Ql_strlen("456789"));
-//    phone[1].enable = 1;
-//    phone[2].enable = 1;
-//    phone[3].enable = 1;
-//    device_config.alarm_bat_en = 1;
-//    Ql_strncpy(device_config.second_password,"159753",Ql_strlen("159753"));
-//    Ql_strncpy(device_config.device_phone,"09158052858",Ql_strlen("09158052858"));
-//    Ql_strncpy(device_config.android_ver,"1.0",Ql_strlen("1.0"));
-//    Ql_strncpy(device_config.imei,"862846043274995",Ql_strlen("862846043274995"));
-//    Ql_strncpy(device_config.ip,"sayeh.ir",Ql_strlen("sayeh.ir"));
-//    Ql_strncpy(device_config.port,"12345",Ql_strlen("12345"));
-//
-//
-//   save_main_config(MAIN_CONFIG_FILE);
-
-
-
-
-
-
-//    save_selected_config(MAIN_CONFING_FILE,"98765",test);
-//    void save_selected_config(char* PERSISTENT_FILE, char* var, config_setter_func_t setter_func);
-
-
-//    save_array_to_ufs(ZONE_CONFING_FILE, "Zone...", Ql_strlen("Zone..."));
-//
-//    // Load saved configuration data from UFS file into Buffer_Temp
-//    load_array_from_ufs(ZONE_CONFING_FILE, Buffer_Temp, sizeof(Buffer_Temp));
-//
-//    // Debug output: print raw data read from UFS
-//    APP_DEBUG("\r\n ZONE_CONFING_FILE: %s\r\n", Buffer_Temp);
 
     // START MESSAGE LOOP OF THIS TASK
     while (TRUE)
@@ -250,27 +203,46 @@ void proc_main_task(s32 iTaskID)
                }
 
             case URC_NEW_SMS_IND:
+                // SMS Reception Handler (typically in URC_NEW_SMS_IND case)
                 {
-//                    APP_DEBUG("\r\n<-- New SMS Arrives: index=%d\r\n", taskMsg.param2);
-//                    Hdlr_RecvNewSMS((taskMsg.param2), FALSE);
+                    SmsData extractedSms;  // Temporary storage for parsed SMS
 
-                    u32 smsIndex = 0;
-                    SmsData extractedSms;
-                    if(GetSMSDetails((taskMsg.param2), &extractedSms, TRUE)){
+                    // Extract SMS details from module storage using RIL SMS API
+                    // Parameters:
+                    //   taskMsg.param2 = SMS index in module memory (SM storage)
+                    //   &extractedSms  = output structure
+                    //   TRUE           = auto-delete after read (set FALSE to preserve)
+                    if (GetSMSDetails((taskMsg.param2), &extractedSms, TRUE)) {
 
-                    	ConvertAsciiCodes(extractedSms.message,CON_SMS_SEG_MAX_BYTE);
+                        // Convert message from GSM 7-bit default alphabet to UTF-16 hex
+                        // Required because:
+                        //   - Persian/Arabic SMS use UCS2 encoding
+                        //   - Quectel stores raw hex bytes that need ASCII representation
+                        ConvertAsciiCodes(extractedSms.message, CON_SMS_SEG_MAX_BYTE);
 
-						APP_DEBUG("=== Start ===\r\n");
-						APP_DEBUG("senderNumber: %s\r\n", extractedSms.senderNumber);
-						APP_DEBUG("dateTime: %s\r\n", extractedSms.dateTime);
-						APP_DEBUG("message: %s\r\n", extractedSms.message);
-						APP_DEBUG("len: %d\r\n", Ql_strlen(extractedSms.message));
-						APP_DEBUG("=== End ===\r\n\r\n");
+                        // Thread-safe enqueue to circular buffer
+                        // - Prevents data loss during rapid SMS bursts
+                        // - SmsQueue uses volatile counters for cooperative RTOS safety
+                        if (SmsQueue_Push(&extractedSms)) {
+                            APP_DEBUG("[MAIN] ✅ SMS queued (total: %d)\r\n", SmsQueue_Count());
+
+                            // Notify analyzer task using system message
+                            // Critical parameters:
+                            //   3 = task_id from TASK_ITEM(proc_sms_analyzer_task, 3, ...)
+                            //   MSG_ID_SMS_AVAILABLE = custom message ID (0x55AA recommended)
+                            //   0,0 = unused parameters (MC60 only uses first 2 params)
+                            Ql_OS_SendMessage(3, MSG_ID_SMS_AVAILABLE, 0, 0);
+                        }
+                        else {
+                            // Queue full handling (4-entry queue in typical implementation)
+                            // Options:
+                            //   a) Drop SMS (current - safe for non-critical systems)
+                            //   b) Store in UFS (requires file operations - 4K+ stack)
+                            //   c) Increase SMS_QUEUE_SIZE in sms_queue.h
+                            APP_DEBUG("[MAIN] ⚠️ SMS queue full! Dropping SMS.\r\n");
+                        }
                     }
-
-                    break;
                 }
-
             case URC_MODULE_VOLTAGE_IND:
                 {
                     APP_DEBUG("\r\n<-- VBatt Voltage Ind: type=%d\r\n", taskMsg.param2);
@@ -285,6 +257,63 @@ void proc_main_task(s32 iTaskID)
         default:
             break;
         }
+    }
+}
+
+
+/**
+ * @brief SMS Analyzer Task - Processes incoming SMS messages from queue
+ * @note  This task runs cooperatively in Quectel OpenCPU (non-preemptive RTOS)
+ * @param iTaskID: Task ID assigned by system (e.g., 3 for sms_analyzer_task_id)
+ *
+ * Key behaviors:
+ * - Blocks on Ql_OS_GetMessage() when queue is empty (yields CPU)
+ * - Processes ALL messages in queue on each wake-up (avoids missing messages)
+ * - Uses circular buffer queue (SmsQueue) for reliable FIFO processing
+ */
+void proc_sms_analyzer_task(s32 iTaskID)
+{
+    ST_MSG msg;          // Message structure for OpenCPU messaging system
+    SmsData sms;         // SMS data container (sender, time, message)
+
+    // Log task startup with its runtime ID (useful for debugging priority issues)
+    APP_DEBUG("[ANALYZER %d] Started — waiting for SMS...\r\n", iTaskID);
+
+    while (TRUE) {
+        // BLOCKING CALL: Suspends task until message arrives
+        // - Critical for power efficiency in embedded systems
+        // - Task yields CPU to higher-priority tasks during wait
+        Ql_OS_GetMessage(&msg);
+
+        // Process ALL queued SMS messages in this cycle
+        // Why while() loop? Prevents message starvation if multiple SMS arrive rapidly
+        while (SmsQueue_Pop(&sms)) {
+            APP_DEBUG("\r\n[ANALYZER] Processing SMS #%d\r\n", SmsQueue_Count() + 1);
+            APP_DEBUG("From: %s\r\n", sms.senderNumber);
+            APP_DEBUG("Time: %s\r\n", sms.dateTime);
+            APP_DEBUG("Msg:  [%s]\r\n", sms.message);
+
+            // SMS Content Analysis Logic
+            // Note: Messages are pre-converted to UTF-16 hex format (e.g., "063306440627")
+
+            // Method 1: Dynamic conversion (flexible but CPU-intensive)
+            // - Converts Persian string "رمز دوم" to UTF-16 hex at runtime
+            // - Requires sufficient stack space (avoid in deep call chains)
+            if (Ql_strstr(sms.message, ascii_to_utf16_hex("رمز دوم"))) {
+                APP_DEBUG("Test command detected.\r\n");
+            }
+            // Method 2: Precomputed hex (efficient for fixed commands)
+            // - "062806270632" = UTF-16 hex for "باز" (Persian 'open')
+            // - Recommended for production (saves CPU cycles on MC60)
+            else if (Ql_strstr(sms.message, "062806270632")) {
+                APP_DEBUG("detected: 062806270632 (command: 'باز')\r\n");
+            }
+
+            // Optional: Add short delay for debug readability
+            // Ql_Sleep(100);  // 100ms yield - USE SPARINGLY (blocks task)
+        }
+        // Returns to blocking state when queue is empty
+        // Next iteration waits for new MSG_ID_SMS_AVAILABLE notification
     }
 }
 

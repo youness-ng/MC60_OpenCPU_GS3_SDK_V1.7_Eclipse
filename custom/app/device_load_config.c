@@ -7,6 +7,7 @@
 #include "ril.h"
 #include "ql_fs.h"
 #include "ql_error.h"
+#include "ril_system.h"
 
 // =============================================================================
 // CUSTOM DRIVERS
