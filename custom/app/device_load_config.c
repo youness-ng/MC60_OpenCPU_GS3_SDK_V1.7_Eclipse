@@ -224,8 +224,8 @@ void main_load_config(char* persistent_file) {
         APP_DEBUG("[CONFIG] File not found. Creating with default values.\r\n");
 
         const char* default_cfg =
-            "9379315072  ,1234           ,1,"
-            "9158052858  ,               ,0,"
+            "09379315072  ,1234           ,1,"
+            "09158052858  ,               ,0,"
             "            ,               ,0,"
             "            ,               ,0,"
             "12345          ,1,            ,0       ,"

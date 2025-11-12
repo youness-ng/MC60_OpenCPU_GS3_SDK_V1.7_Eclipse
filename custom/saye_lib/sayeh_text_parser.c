@@ -141,7 +141,12 @@ bool sms_extract_parameter(const char* sms_text, const char* param_name, char* v
 // dst_size: size of dst buffer in bytes
 // Returns: 1 on success, 0 on failure (invalid UTF-8 or buffer too small)
 u8 utf8_to_utf16_hex(char* dst, const char* src, u32 dst_size) {
-    if (!dst || !src || dst_size == 0) return 0;
+//    if (!dst || !src || dst_size == 0) return 0;
+
+    if (dst_size == 0) return 0;
+    Ql_memset(dst,0,strlen(dst));
+    Ql_memset(src,0,strlen(src));
+
 
     u32 src_i = 0;
     u32 dst_i = 0;

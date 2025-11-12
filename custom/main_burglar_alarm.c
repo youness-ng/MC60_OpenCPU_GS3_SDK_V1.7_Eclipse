@@ -115,10 +115,10 @@ void proc_main_task(s32 iTaskID)
                 for(i = 0; i < CON_SMS_BUF_MAX_CNT; i++)
                 {
                     ConSMSBuf_ResetCtx(g_asConSMSBuf,CON_SMS_BUF_MAX_CNT,i);
-                    get_imei();
-                    device_load_config();
                 }
 
+                get_imei();
+                device_load_config();
                 break;
             }
         case MSG_ID_URC_INDICATION:
@@ -138,11 +138,12 @@ void proc_main_task(s32 iTaskID)
 						}
 						else
 						{
-//							APP_DEBUG("start sms");
-//							utf8_to_utf16_hex(Buffer_Temp, "دستگاه روشن شد. 🏠", sizeof(Buffer_Temp));
-//							APP_DEBUG(SendSMS(Buffer_Temp, OWNER_PHONE_NUMBER, LNG_FA)
-//									? "Message delivered.\r\n"
-//									: "Failed to send message.\r\n");
+							if(SendSMS(ascii_to_utf16_hex("دستگاه روشن شد. 🏠"), phone[0].number, LNG_FA)){
+								APP_DEBUG("Message delivered.\r\n");
+							}
+							else{
+								APP_DEBUG("Failed to send message.\r\n");
+							}
 						}
 					}
 					break;
@@ -302,15 +303,6 @@ void proc_sms_analyzer_task(s32 iTaskID)
             if (Ql_strstr(sms.message, ascii_to_utf16_hex("رمز دوم"))) {
                 APP_DEBUG("Test command detected.\r\n");
             }
-            // Method 2: Precomputed hex (efficient for fixed commands)
-            // - "062806270632" = UTF-16 hex for "باز" (Persian 'open')
-            // - Recommended for production (saves CPU cycles on MC60)
-            else if (Ql_strstr(sms.message, "062806270632")) {
-                APP_DEBUG("detected: 062806270632 (command: 'باز')\r\n");
-            }
-
-            // Optional: Add short delay for debug readability
-            // Ql_Sleep(100);  // 100ms yield - USE SPARINGLY (blocks task)
         }
         // Returns to blocking state when queue is empty
         // Next iteration waits for new MSG_ID_SMS_AVAILABLE notification
