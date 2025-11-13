@@ -28,6 +28,8 @@
  */
 ConSMSStruct g_asConSMSBuf[CON_SMS_BUF_MAX_CNT];
 
+int g_sms_mutex_id = 0;  /**< Initialized to 0 (invalid) — must be set externally. */
+
 /*****************************************************************************
  * FUNCTION
  *  ConSMSBuf_GetIndex
@@ -1148,6 +1150,44 @@ bool GetSMSDetails(u32 nIndex, SmsData *pSmsData, bool filterNumbers)
     Ql_MEM_Free(pTextInfo);
 
     return true; // Operation completed successfully
+}
+
+
+
+bool SendSMS_Safe(const char* msg, const char* phone, LanguageSetEnum lang)
+{
+    // --- Input validation ---
+    if (msg == NULL || phone == NULL) {
+        APP_DEBUG("[SMS] ERROR: NULL input (msg=%p, phone=%p)\r\n", msg, phone);
+        return FALSE;
+    }
+
+    if (g_sms_mutex_id == 0) {
+        APP_DEBUG("[SMS] ERROR: SMS mutex not initialized\r\n");
+        return FALSE;
+    }
+
+    // --- Critical: Copy inputs IMMEDIATELY to prevent overwrite ---
+    //    This must be done BEFORE taking the mutex, to close the race window.
+    char local_msg[CON_SMS_SEG_MAX_BYTE];
+    char local_phone[PHONE_NUMBER_LEN];
+
+    Sy_strlcpy(local_msg,   msg,   sizeof(local_msg));     // Ensures '\0' termination
+    Sy_strlcpy(local_phone, phone, sizeof(local_phone));
+
+    // --- Enter critical section (radio access) ---
+    Ql_OS_TakeMutex(g_sms_mutex_id);
+    APP_DEBUG("[SMS] Sending SMS (mutex taken)...\r\n");
+
+    // --- Actual transmission (assumed to be non-reentrant) ---
+    bool result = SendSMS(local_msg, local_phone, lang);
+
+    // --- Exit critical section ---
+    Ql_OS_GiveMutex(g_sms_mutex_id);
+    APP_DEBUG("[SMS] %s SMS operation (mutex released)\r\n",
+              result ? " Success:" : "❌ Failed:");
+
+    return result;
 }
 
 

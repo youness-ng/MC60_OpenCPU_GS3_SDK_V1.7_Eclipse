@@ -66,9 +66,6 @@
 // * MACRO FUNCTION DEFINITIONS
 //************************************************************************/
 
-
-
-
 /*****************************************************************************
  * FUNCTION
  *  proc_main_task
@@ -97,6 +94,8 @@ void proc_main_task(s32 iTaskID)
     APP_DEBUG("<-- Ver:0.1 -->\r\n");
 
     device_load_config();
+
+    g_sms_mutex_id = Ql_OS_CreateMutex("SMS_Mutex");
 
     // START MESSAGE LOOP OF THIS TASK
     while (TRUE)
@@ -138,7 +137,7 @@ void proc_main_task(s32 iTaskID)
 						}
 						else
 						{
-							if(SendSMS(ascii_to_utf16_hex("دستگاه روشن شد. 🏠"), phone[0].number, LNG_FA)){
+							if(SendSMS_Safe(ascii_to_utf16_hex("🏠 دستگاه روشن شد."), phone[0].number, LNG_FA)){
 								APP_DEBUG("Message delivered.\r\n");
 							}
 							else{
@@ -286,6 +285,10 @@ void proc_sms_analyzer_task(s32 iTaskID)
         // - Task yields CPU to higher-priority tasks during wait
         Ql_OS_GetMessage(&msg);
 
+        APP_DEBUG("[ANALYZER] msg\r\n");
+
+
+
         // Process ALL queued SMS messages in this cycle
         // Why while() loop? Prevents message starvation if multiple SMS arrive rapidly
         while (SmsQueue_Pop(&sms)) {
@@ -302,6 +305,13 @@ void proc_sms_analyzer_task(s32 iTaskID)
             // - Requires sufficient stack space (avoid in deep call chains)
             if (Ql_strstr(sms.message, ascii_to_utf16_hex("رمز دوم"))) {
                 APP_DEBUG("Test command detected.\r\n");
+
+				if(SendSMS_Safe(ascii_to_utf16_hex("🔑 رمز دوم ثبت شد."), phone[0].number, LNG_FA)){
+					APP_DEBUG("Message delivered.\r\n");
+				}
+				else{
+					APP_DEBUG("Failed to send message.\r\n");
+				}
             }
         }
         // Returns to blocking state when queue is empty

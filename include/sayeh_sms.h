@@ -85,6 +85,20 @@ typedef struct
 
 extern ConSMSStruct g_asConSMSBuf[CON_SMS_BUF_MAX_CNT]; /**< Concatenated SMS buffer */
 
+/**
+ * @brief Global mutex ID for SMS transmission synchronization.
+ *
+ * Must be initialized once via Ql_OS_CreateMutex() before any SMS operation.
+ * Value 0 indicates uninitialized state.
+ *
+ * Usage example:
+ * @code
+ * g_sms_mutex_id = Ql_OS_CreateMutex(NULL);
+ * if (g_sms_mutex_id == 0) {  handle error }
+ * @endcode
+ */
+extern int g_sms_mutex_id;
+
 ///***********************************************************************
 // * FUNCTION DECLARATIONS
 //************************************************************************/
@@ -107,6 +121,32 @@ extern void SMS_Send_ascii(char* strTextMsg, char* strPhNum);
  * @brief Sends Unicode (UCS2) SMS.
  */
 extern void SMS_Send_unicode(char* strTextMsg, char* strPhNum);
+
+/**
+ * @brief Thread-safe SMS sending function.
+ *
+ * Copies input strings locally to prevent corruption during context switches,
+ * then acquires a mutex to ensure exclusive access to the radio/SMS subsystem.
+ *
+ * @param[in] msg    Null-terminated message string. Must not be NULL.
+ *                   Length should not exceed CON_SMS_SEG_MAX_BYTE - 1.
+ * @param[in] phone  Null-terminated phone number string. Must not be NULL.
+ *                   Should follow E.164 format (e.g., "+989123456789").
+ * @param[in] lang   Language setting for encoding/UCS2 decision (if supported).
+ *
+ * @return true   if SMS transmission was initiated successfully.
+ * @return false  if:
+ *                - Mutex is uninitialized (g_sms_mutex_id == 0),
+ *                - Any input is NULL,
+ *                - Underlying SendSMS() failed.
+ *
+ * @warning This function is blocking: it waits indefinitely for the mutex.
+ *          Do NOT call from ISR or time-critical contexts.
+ *
+ * @note Input strings are copied immediately upon entry to avoid race
+ *       conditions with shared buffers (e.g., static/global SMS content).
+ */
+bool SendSMS_Safe(const char* msg, const char* phone, LanguageSetEnum lang);
 
 /**
  * @brief Converts ASCII control codes (e.g., STX, DC1) to printable characters.

@@ -17,6 +17,9 @@
 //#define TASK_ID_SMS_ANALYZER 12
 #define MSG_ID_SMS_AVAILABLE 0x1100
 
+
+extern int g_sms_mutex_id;
+
 ///***********************************************************************
 // * STRUCT TYPE DEFINITIONS
 //************************************************************************/

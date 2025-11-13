@@ -52,17 +52,12 @@
  *----------------------------------------------------------------------------------------------------*/
 #define     MSG_ID_USER_START       0x1000
 
-TASK_ITEM(proc_main_task,       main_task_id,   10*1024, DEFAULT_VALUE1, DEFAULT_VALUE2)
+TASK_ITEM(proc_main_task,       main_task_id,   10*1024, TASK_PRIO_MAIN, DEFAULT_VALUE2)
 TASK_ITEM(proc_reserved1,       reserved1_id,   5*1024, DEFAULT_VALUE1, DEFAULT_VALUE2)
 TASK_ITEM(proc_reserved2,       reserved2_id,   5*1024, DEFAULT_VALUE1, DEFAULT_VALUE2)
 
-// تعریف شناسه‌های تسک (غیرضروری ولی توصیه‌شده برای خوانایی)
-//#define TASK_ID_MAIN           1
-//#define TASK_ID_SMS_ANALYZER  2   // ← اولویت سوم: عدد 3
-// اگر تسک دیگری داشتید: 2 = اولویت دوم، 4 = اولویت چهارم، ...
 
-// تعریف تسک‌ها
-TASK_ITEM(proc_sms_analyzer_task,      TASK_ID_SMS_ANALYZER,   10*1024, DEFAULT_VALUE1 + 2, DEFAULT_VALUE2)
+TASK_ITEM(proc_sms_analyzer_task,      TASK_ID_SMS_ANALYZER,   10*1024, TASK_PRIO_SMS_ANALYZER, DEFAULT_VALUE2)
 
 
 #if __ECHO_REMOTE_APP__ 
