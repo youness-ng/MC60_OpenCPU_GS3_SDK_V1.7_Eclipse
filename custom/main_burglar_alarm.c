@@ -50,6 +50,15 @@
 
 #define TASK_ID_SMS_ANALYZER 12
 
+// Configurable parameters
+#define DEBOUNCE_THRESHOLD_MS   (100U)    /**< Minimum stable LOW time to trigger */
+#define ALERT_COOLDOWN_MS       (30000U)  /**< Minimum time between SMS alerts (1 min) */
+#define TASK_LOOP_DELAY_MS      (20U)     /**< Polling interval */
+
+// Pin definitions (static const for encapsulation)
+static const Enum_PinName ZONE_SENSOR_PIN = PINNAME_PCM_CLK;
+static const Enum_PinName STATUS_OUTPUT_PIN = PINNAME_RTS;
+
 ///***********************************************************************
 // * STRUCT TYPE DEFINITIONS
 //************************************************************************/
@@ -65,6 +74,92 @@
 ///***********************************************************************
 // * MACRO FUNCTION DEFINITIONS
 //************************************************************************/
+
+
+
+
+
+/**
+ * @brief Initializes GPIOs required for zone monitoring.
+ *
+ * - ZONE_SENSOR_PIN: input, pull-up (active-low sensor)
+ * - STATUS_OUTPUT_PIN: output, initial LOW, pull-up (optional for LED/relay)
+ */
+static void GPIO_Program(void)
+{
+    // Initialize sensor input (active-low)
+    Ql_GPIO_Init(ZONE_SENSOR_PIN, PINDIRECTION_IN, PINLEVEL_HIGH, PINPULLSEL_PULLUP);
+    APP_DEBUG("<-- %s configured as GPIO INPUT with PULL-UP -->\r\n", "PCM_CLK");
+
+    Enum_PinLevel level = Ql_GPIO_GetLevel(ZONE_SENSOR_PIN);
+    APP_DEBUG("PCM_CLK pin level = %d (0=LOW, 1=HIGH)\r\n", level);
+
+    // Initialize status output
+    Ql_GPIO_Init(STATUS_OUTPUT_PIN, PINDIRECTION_OUT, PINLEVEL_LOW, PINPULLSEL_PULLUP);
+    APP_DEBUG("<-- %s initialized as OUTPUT (initial LOW, pull-up) -->\r\n", "STATUS_PIN");
+
+    APP_DEBUG("GPIO direction [%s]: %d\r\n", "STATUS_PIN", Ql_GPIO_GetDirection(STATUS_OUTPUT_PIN));
+    APP_DEBUG("GPIO level [%s]: %d\r\n\r\n", "STATUS_PIN", Ql_GPIO_GetLevel(STATUS_OUTPUT_PIN));
+}
+
+/**
+ * @brief Zone monitoring: one SMS per 30s window, only if sensor is active at window end.
+ *
+ * Behavior:
+ * - First activation → immediate SMS.
+ * - Then, no SMS for exactly 30s — regardless of sensor activity.
+ * - At 30s mark: if sensor is ACTIVE → send SMS and restart 30s window.
+ * - Supports: door (magnet), smoke, PIR — all active-LOW.
+ */
+void proc_zone_task(s32 iTaskID)
+{
+    GPIO_Program();
+
+    static u32 nextAllowedTime = 0; // زمانی که دوباره مجاز به ارسال هستیم
+    static u32 lastDebounceTime = 0;
+    const u32 COOLDOWN_MS = 30000;  // 30 seconds
+    const u32 DEBOUNCE_MS = 100;
+
+    u32 now;
+
+    while (TRUE) {
+        now = Ql_GetMsSincePwrOn();
+
+        bool sensorActive = (Ql_GPIO_GetLevel(ZONE_SENSOR_PIN) == PINLEVEL_LOW);
+
+        // Debounce: only change state after stable reading
+        static bool isStableActive = false;
+        if (sensorActive) {
+            if (!isStableActive && (now - lastDebounceTime) > DEBOUNCE_MS) {
+                isStableActive = true;
+            }
+        } else {
+            if (isStableActive && (now - lastDebounceTime) > DEBOUNCE_MS) {
+                isStableActive = false;
+            }
+            lastDebounceTime = now;
+        }
+
+        // ✅ Core logic: send only if allowed AND sensor is active NOW
+        if (now >= nextAllowedTime && isStableActive) {
+            if (SendSMS_Safe(ascii_to_utf16_hex("⚠️ اخطار در زون یک. "), phone[0].number, LNG_FA)) {
+                APP_DEBUG("[ALERT] SMS sent at %ums.\r\n", now);
+            } else {
+                APP_DEBUG("[ERROR] SMS failed at %ums.\r\n", now);
+            }
+
+            // Pulse output
+            Ql_GPIO_SetLevel(STATUS_OUTPUT_PIN, PINLEVEL_HIGH);
+            Ql_Sleep(500);
+            Ql_GPIO_SetLevel(STATUS_OUTPUT_PIN, PINLEVEL_LOW);
+
+            // ⏸️ Block next alert for exactly 30s — from *this* send time
+            nextAllowedTime = now + COOLDOWN_MS;
+        }
+
+        Ql_Sleep(20); // 20ms polling
+    }
+}
 
 /*****************************************************************************
  * FUNCTION
@@ -137,12 +232,12 @@ void proc_main_task(s32 iTaskID)
 						}
 						else
 						{
-							if(SendSMS_Safe(ascii_to_utf16_hex("🏠 دستگاه روشن شد."), phone[0].number, LNG_FA)){
-								APP_DEBUG("Message delivered.\r\n");
-							}
-							else{
-								APP_DEBUG("Failed to send message.\r\n");
-							}
+//							if(SendSMS_Safe(ascii_to_utf16_hex("🏠 دستگاه روشن شد."), phone[0].number, LNG_FA)){
+//								APP_DEBUG("Message delivered.\r\n");
+//							}
+//							else{
+//								APP_DEBUG("Failed to send message.\r\n");
+//							}
 						}
 					}
 					break;

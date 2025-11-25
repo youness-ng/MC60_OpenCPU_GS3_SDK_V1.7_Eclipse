@@ -502,7 +502,7 @@ bool get_imei(void){
 	char imei_buf[IMEI_LEN] = {0};
 
 	s32 ret = RIL_GetIMEI(imei_buf);
-	if (ret == RIL_AT_SUCCESS && imei_buf > 0) {
+	if (ret == RIL_AT_SUCCESS && Ql_strlen(imei_buf)) {
 		Ql_memmove(imei_buf,imei_buf+2,IMEI_LEN-1);
 		imei_buf[IMEI_LEN-1] = '\0';
 

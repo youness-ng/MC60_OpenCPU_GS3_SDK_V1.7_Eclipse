@@ -58,6 +58,7 @@ TASK_ITEM(proc_reserved2,       reserved2_id,   5*1024, DEFAULT_VALUE1, DEFAULT_
 
 
 TASK_ITEM(proc_sms_analyzer_task,      TASK_ID_SMS_ANALYZER,   10*1024, TASK_PRIO_SMS_ANALYZER, DEFAULT_VALUE2)
+TASK_ITEM(proc_zone_task,      	   	   TASK_ID_Zone_Task,   10*1024, TASK_PRIO_ZONE, DEFAULT_VALUE2)
 
 
 #if __ECHO_REMOTE_APP__ 
