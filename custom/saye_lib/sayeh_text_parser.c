@@ -1,4 +1,5 @@
 #include "sayeh_text_parser.h"
+#include "main_burglar_alarm.h"
 #include "ql_stdlib.h"   // Ql_memcpy, Ql_strcpy, Ql_sprintf, etc.
 #include "ql_common.h"   // u8, u16, u32, s32, bool, TRUE, FALSE
 #include "ql_type.h"
@@ -296,5 +297,53 @@ void Sy_strlcat(char* des, const char* src, const u32 total_size) {
     //   - Ql_strncat() behavior changed in future SDK versions
     des[total_size - 1] = '\0';
 }
+
+/**
+ * @brief Safe string copy with optional UTF-8 to UTF-16 conversion for Persian.
+ *
+ * Converts input string to UTF-16 hex format if language is Persian (LNG_FA),
+ * otherwise copies as plain ASCII/UTF-8.
+ *
+ * @note Designed for Quectel OpenCPU environment where:
+ *       - ascii_to_utf16_hex() returns static buffer (no free needed)
+ *       - Ql_snprintf may fail with UTF-8 input
+ *
+ * @param dest Destination buffer (must be pre-allocated)
+ * @param size Size of destination buffer in bytes (must be > 0)
+ * @param lang Language: LNG_FA (Persian) or LNG_EN (English/others)
+ * @param src Source string (UTF-8 encoded)
+ * @return Number of characters written (excluding null terminator), or -1 on error
+ */
+int Sy_slprintf_fix(char* dest, int size, int lang, const char* src)
+{
+    // Safety checks
+    if (!dest || size <= 0 || !src) {
+        return -1;
+    }
+
+    int len = 0;
+
+    if (lang == LNG_FA) {
+        // Convert UTF-8 string to UTF-16 hex format for Persian SMS
+        const char* utf16_hex = ascii_to_utf16_hex(src);
+        if (utf16_hex) {
+            len = Ql_snprintf(dest, size, "%s", utf16_hex);
+        } else {
+            len = 0;
+        }
+    } else {
+        // Copy as plain string (for English/ASCII)
+        len = Ql_snprintf(dest, size, "%s", src);
+    }
+
+    // Ensure null termination (critical for Quectel SMS functions)
+    if (size > 0) {
+        dest[size - 1] = '\0';
+    }
+
+    return len;
+}
+
+
 
 

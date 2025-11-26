@@ -56,9 +56,19 @@
 #define TASK_LOOP_DELAY_MS      (20U)     /**< Polling interval */
 
 // Pin definitions (static const for encapsulation)
-static const Enum_PinName ZONE_SENSOR_PIN = PINNAME_PCM_CLK;
-static const Enum_PinName STATUS_OUTPUT_PIN = PINNAME_RTS;
+static const Enum_PinName ALARM_OUTPUT_PIN = PINNAME_RTS;
 
+typedef struct {
+    Enum_PinName pin;     // پین سنسور
+    const char* name;     // نام زون (خانه، انبار، ...)
+} ZoneInfo;
+
+// تعریف زون‌ها
+#define ZONE_COUNT 2
+static const ZoneInfo zones[] = {
+    { PINNAME_PCM_CLK, "خانه"},
+    { PINNAME_PCM_OUT, "انبار"}
+};
 ///***********************************************************************
 // * STRUCT TYPE DEFINITIONS
 //************************************************************************/
@@ -88,18 +98,20 @@ static const Enum_PinName STATUS_OUTPUT_PIN = PINNAME_RTS;
 static void GPIO_Program(void)
 {
     // Initialize sensor input (active-low)
-    Ql_GPIO_Init(ZONE_SENSOR_PIN, PINDIRECTION_IN, PINLEVEL_HIGH, PINPULLSEL_PULLUP);
-    APP_DEBUG("<-- %s configured as GPIO INPUT with PULL-UP -->\r\n", "PCM_CLK");
+	for (u8 i = 0; i < ZONE_COUNT; i++) {
+		Ql_GPIO_Init(zones[i].pin, PINDIRECTION_IN, PINLEVEL_HIGH, PINPULLSEL_PULLUP);
+		APP_DEBUG("<-- %s configured as GPIO INPUT with PULL-UP -->\r\n", zones[i].pin);
 
-    Enum_PinLevel level = Ql_GPIO_GetLevel(ZONE_SENSOR_PIN);
-    APP_DEBUG("PCM_CLK pin level = %d (0=LOW, 1=HIGH)\r\n", level);
+		Enum_PinLevel level = Ql_GPIO_GetLevel(zones[i].pin);
+		APP_DEBUG("%s pin level = %d (0=LOW, 1=HIGH)\r\n", zones[i].pin, level);
+	}
 
     // Initialize status output
-    Ql_GPIO_Init(STATUS_OUTPUT_PIN, PINDIRECTION_OUT, PINLEVEL_LOW, PINPULLSEL_PULLUP);
+    Ql_GPIO_Init(ALARM_OUTPUT_PIN, PINDIRECTION_OUT, PINLEVEL_LOW, PINPULLSEL_PULLUP);
     APP_DEBUG("<-- %s initialized as OUTPUT (initial LOW, pull-up) -->\r\n", "STATUS_PIN");
 
-    APP_DEBUG("GPIO direction [%s]: %d\r\n", "STATUS_PIN", Ql_GPIO_GetDirection(STATUS_OUTPUT_PIN));
-    APP_DEBUG("GPIO level [%s]: %d\r\n\r\n", "STATUS_PIN", Ql_GPIO_GetLevel(STATUS_OUTPUT_PIN));
+    APP_DEBUG("GPIO direction [%s]: %d\r\n", "STATUS_PIN", Ql_GPIO_GetDirection(ALARM_OUTPUT_PIN));
+    APP_DEBUG("GPIO level [%s]: %d\r\n\r\n", "STATUS_PIN", Ql_GPIO_GetLevel(ALARM_OUTPUT_PIN));
 }
 
 /**
@@ -115,49 +127,59 @@ void proc_zone_task(s32 iTaskID)
 {
     GPIO_Program();
 
-    static u32 nextAllowedTime = 0; // زمانی که دوباره مجاز به ارسال هستیم
-    static u32 lastDebounceTime = 0;
-    const u32 COOLDOWN_MS = 30000;  // 30 seconds
+    // --- State for TWO zones (same as your single-zone logic) ---
+    static u32 nextAllowedTime = 0;
+    static u32 lastDebounce[ZONE_COUNT] = {0};
+    static bool isStableActive[ZONE_COUNT] = {false};
+
+    const u32 COOLDOWN_MS = 30000;
     const u32 DEBOUNCE_MS = 100;
 
-    u32 now;
-
     while (TRUE) {
-        now = Ql_GetMsSincePwrOn();
+    	u32 now = Ql_GetMsSincePwrOn();
+    	bool anyActive = false;
 
-        bool sensorActive = (Ql_GPIO_GetLevel(ZONE_SENSOR_PIN) == PINLEVEL_LOW);
-
-        // Debounce: only change state after stable reading
-        static bool isStableActive = false;
-        if (sensorActive) {
-            if (!isStableActive && (now - lastDebounceTime) > DEBOUNCE_MS) {
-                isStableActive = true;
-            }
-        } else {
-            if (isStableActive && (now - lastDebounceTime) > DEBOUNCE_MS) {
-                isStableActive = false;
-            }
-            lastDebounceTime = now;
+        for (u8 i = 0; i < ZONE_COUNT; i++) {
+			if (Ql_GPIO_GetLevel(zones[i].pin)  == PINLEVEL_LOW) {
+				if (!isStableActive[i] && (now - lastDebounce[i]) > DEBOUNCE_MS) {
+					isStableActive[i] = true;
+					anyActive = true;
+				}
+			} else {
+//				if (isStableActive[i] && (now - lastDebounce[i]) > DEBOUNCE_MS) {
+//					isStableActive[i] = false;
+//				}
+				lastDebounce[i] = now;
+			}
         }
 
-        // ✅ Core logic: send only if allowed AND sensor is active NOW
-        if (now >= nextAllowedTime && isStableActive) {
-            if (SendSMS_Safe(ascii_to_utf16_hex("⚠️ اخطار در زون یک. "), phone[0].number, LNG_FA)) {
+        // --- Send aggregated SMS every 30s, ONLY if at least one is active ---
+        if (now >= nextAllowedTime && anyActive) {
+            char msg[512];
+            int len = Ql_sprintf(msg, ascii_to_utf16_hex("⚠️ اخطار "));
+
+            for (u8 i = 0; i < ZONE_COUNT; i++) {
+            	if (isStableActive[i]){
+            		len += Sy_slprintf_fix(msg + len,sizeof(msg) - len ,LNG_FA,"\r\nسرقت در ");
+            		len += Sy_slprintf_fix(msg + len,sizeof(msg) - len ,LNG_FA,zones[i].name);
+            		isStableActive[i] = false;
+            	}
+            }
+
+            if (SendSMS_Safe(msg, phone[0].number, LNG_FA)) {
                 APP_DEBUG("[ALERT] SMS sent at %ums.\r\n", now);
-            } else {
-                APP_DEBUG("[ERROR] SMS failed at %ums.\r\n", now);
             }
 
             // Pulse output
-            Ql_GPIO_SetLevel(STATUS_OUTPUT_PIN, PINLEVEL_HIGH);
+            Ql_GPIO_SetLevel(ALARM_OUTPUT_PIN, PINLEVEL_HIGH);
             Ql_Sleep(500);
-            Ql_GPIO_SetLevel(STATUS_OUTPUT_PIN, PINLEVEL_LOW);
+            Ql_GPIO_SetLevel(ALARM_OUTPUT_PIN, PINLEVEL_LOW);
 
-            // ⏸️ Block next alert for exactly 30s — from *this* send time
+            // Block next for 30s
             nextAllowedTime = now + COOLDOWN_MS;
         }
 
-        Ql_Sleep(20); // 20ms polling
+        Ql_Sleep(20);
     }
 }
 

@@ -166,4 +166,8 @@ void Sy_strlcpy(char* des, const char* src, const u32 len);
  */
 void Sy_strlcat(char* des, const char* src, const u32 total_size);
 
+
+
+int Sy_slprintf_fix(char* dest, int size, int lang, const char* src);
+
 #endif // SAYEH_TEXT_PARSER_H
