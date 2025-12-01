@@ -347,3 +347,115 @@ int Sy_slprintf_fix(char* dest, int size, int lang, const char* src)
 
 
 
+
+
+
+
+// Helper: بررسی whitespace
+static inline bool is_whitespace(char c) {
+    return (c == ' ' || c == '\t' || c == '\r' || c == '\n');
+}
+
+char* Sy_trim_left(char* str, char ch) {
+    if (!str) return NULL;
+
+    char* start = str;
+    u32 len = Ql_strlen(str);
+
+    // پیدا کردن اولین کاراکتری که ch نیست
+    while (*start == ch && len > 0) {
+        start++;
+        len--;
+    }
+
+    // اگر کل رشته ch بود → خالی کن
+    if (len == 0) {
+        str[0] = '\0';
+        return str;
+    }
+
+    // جابه‌جایی in-place به چپ
+    if (start != str) {
+        Ql_memmove(str, start, len);
+        str[len] = '\0';
+    }
+
+    return str;
+}
+
+char* Sy_trim_right(char* str, char ch) {
+    if (!str) return NULL;
+
+    u32 len = Ql_strlen(str);
+    if (len == 0) return str;
+
+    // پیدا کردن آخرین کاراکتری که ch نیست
+    char* end = str + len - 1;
+    while (end >= str && *end == ch) {
+        end--;
+        len--;
+    }
+
+    // null-terminate در موقعیت جدید
+    str[len] = '\0';
+    return str;
+}
+
+char* Sy_trim_both(char* str, char ch) {
+    // ابتدا چپ، سپس راست
+    Sy_trim_left(str, ch);
+    Sy_trim_right(str, ch);
+    return str;
+}
+
+char* Sy_trim_whitespace(char* str) {
+    if (!str) return NULL;
+
+    u32 len = Ql_strlen(str);
+    if (len == 0) return str;
+
+    // --- left trim ---
+    char* start = str;
+    while (*start && is_whitespace(*start)) {
+        start++;
+        len--;
+    }
+
+    // --- right trim ---
+    char* end = str + len - 1;
+    while (end >= start && is_whitespace(*end)) {
+        end--;
+        len--;
+    }
+
+    // جابه‌جایی in-place
+    if (start != str) {
+        Ql_memmove(str, start, len);
+    }
+    str[len] = '\0';
+
+    return str;
+}
+
+
+/**
+ * @brief Parses a fixed-width field from a raw buffer: copies substring and trims surrounding whitespace.
+ *
+ * Copies `len` bytes from `src + offset` into `dst`, then trims leading/trailing whitespace (space, \r, \n, \t).
+ * If result is only whitespace, `dst` becomes empty string ("").
+ *
+ * @param[out] dst    Destination buffer (must be at least `len + 1` bytes for null termination).
+ * @param[in]  src    Source buffer (e.g., raw UFS config string).
+ * @param[in]  offset Start index of field in `src`.
+ * @param[in]  len    Maximum field width (number of chars to copy).
+ *
+ * @note Uses `Sy_strlcpy()` and `Sy_trim_whitespace()` internally.
+ * @note Does NOT validate `src` or `dst` — caller must ensure validity.
+ */
+void parse_fixed_field(char* dst, const char* src, u32 offset, u32 len) {
+    // 1. Copy fixed-width substring (ensures null termination)
+    Sy_strlcpy(dst, src + offset, len);
+
+    // 2. Trim leading/trailing whitespace (space, \r, \n, \t)
+    Sy_trim_whitespace(dst);
+}

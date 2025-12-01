@@ -33,13 +33,13 @@
 // Custom configuration
 #include "custom_feature_def.h"
 #include "fota_main.h"
-//#include "device_load_config.h"
+#include "device_load_config.h"
 #include "main_burglar_alarm.h"
 #include "sayeh_uart.h"
 #include "sayeh_sms.h"
 #include "sayeh_ufs.h"
 //#include "sayeh_fota.h"
-#include "device_load_config.h"
+//#include "device_load_config.h"
 #include "sayeh_text_parser.h"
 
 #if (defined(__OCPU_RIL_SUPPORT__) && defined(__OCPU_RIL_SMS_SUPPORT__))
@@ -50,24 +50,20 @@
 
 #define TASK_ID_SMS_ANALYZER 12
 
-// Configurable parameters
-#define DEBOUNCE_THRESHOLD_MS   (100U)    /**< Minimum stable LOW time to trigger */
-#define ALERT_COOLDOWN_MS       (30000U)  /**< Minimum time between SMS alerts (1 min) */
-#define TASK_LOOP_DELAY_MS      (20U)     /**< Polling interval */
 
 // Pin definitions (static const for encapsulation)
 static const Enum_PinName ALARM_OUTPUT_PIN = PINNAME_RTS;
 
 typedef struct {
-    Enum_PinName pin;     // پین سنسور
-    const char* name;     // نام زون (خانه، انبار، ...)
+    Enum_PinName pin;
+    const char* name;
 } ZoneInfo;
 
 // تعریف زون‌ها
 #define ZONE_COUNT 2
 static const ZoneInfo zones[] = {
-    { PINNAME_PCM_CLK, "خانه"},
-    { PINNAME_PCM_OUT, "انبار"}
+    { PINNAME_PCM_CLK, "خانه" },
+    { PINNAME_PCM_OUT, "انبار" }
 };
 ///***********************************************************************
 // * STRUCT TYPE DEFINITIONS
@@ -89,99 +85,7 @@ static const ZoneInfo zones[] = {
 
 
 
-/**
- * @brief Initializes GPIOs required for zone monitoring.
- *
- * - ZONE_SENSOR_PIN: input, pull-up (active-low sensor)
- * - STATUS_OUTPUT_PIN: output, initial LOW, pull-up (optional for LED/relay)
- */
-static void GPIO_Program(void)
-{
-    // Initialize sensor input (active-low)
-	for (u8 i = 0; i < ZONE_COUNT; i++) {
-		Ql_GPIO_Init(zones[i].pin, PINDIRECTION_IN, PINLEVEL_HIGH, PINPULLSEL_PULLUP);
-		APP_DEBUG("<-- %s configured as GPIO INPUT with PULL-UP -->\r\n", zones[i].pin);
 
-		Enum_PinLevel level = Ql_GPIO_GetLevel(zones[i].pin);
-		APP_DEBUG("%s pin level = %d (0=LOW, 1=HIGH)\r\n", zones[i].pin, level);
-	}
-
-    // Initialize status output
-    Ql_GPIO_Init(ALARM_OUTPUT_PIN, PINDIRECTION_OUT, PINLEVEL_LOW, PINPULLSEL_PULLUP);
-    APP_DEBUG("<-- %s initialized as OUTPUT (initial LOW, pull-up) -->\r\n", "STATUS_PIN");
-
-    APP_DEBUG("GPIO direction [%s]: %d\r\n", "STATUS_PIN", Ql_GPIO_GetDirection(ALARM_OUTPUT_PIN));
-    APP_DEBUG("GPIO level [%s]: %d\r\n\r\n", "STATUS_PIN", Ql_GPIO_GetLevel(ALARM_OUTPUT_PIN));
-}
-
-/**
- * @brief Zone monitoring: one SMS per 30s window, only if sensor is active at window end.
- *
- * Behavior:
- * - First activation → immediate SMS.
- * - Then, no SMS for exactly 30s — regardless of sensor activity.
- * - At 30s mark: if sensor is ACTIVE → send SMS and restart 30s window.
- * - Supports: door (magnet), smoke, PIR — all active-LOW.
- */
-void proc_zone_task(s32 iTaskID)
-{
-    GPIO_Program();
-
-    // --- State for TWO zones (same as your single-zone logic) ---
-    static u32 nextAllowedTime = 0;
-    static u32 lastDebounce[ZONE_COUNT] = {0};
-    static bool isStableActive[ZONE_COUNT] = {false};
-
-    const u32 COOLDOWN_MS = 30000;
-    const u32 DEBOUNCE_MS = 100;
-
-    while (TRUE) {
-    	u32 now = Ql_GetMsSincePwrOn();
-    	bool anyActive = false;
-
-        for (u8 i = 0; i < ZONE_COUNT; i++) {
-			if (Ql_GPIO_GetLevel(zones[i].pin)  == PINLEVEL_LOW) {
-				if (!isStableActive[i] && (now - lastDebounce[i]) > DEBOUNCE_MS) {
-					isStableActive[i] = true;
-					anyActive = true;
-				}
-			} else {
-//				if (isStableActive[i] && (now - lastDebounce[i]) > DEBOUNCE_MS) {
-//					isStableActive[i] = false;
-//				}
-				lastDebounce[i] = now;
-			}
-        }
-
-        // --- Send aggregated SMS every 30s, ONLY if at least one is active ---
-        if (now >= nextAllowedTime && anyActive) {
-            char msg[512];
-            int len = Ql_sprintf(msg, ascii_to_utf16_hex("⚠️ اخطار "));
-
-            for (u8 i = 0; i < ZONE_COUNT; i++) {
-            	if (isStableActive[i]){
-            		len += Sy_slprintf_fix(msg + len,sizeof(msg) - len ,LNG_FA,"\r\nسرقت در ");
-            		len += Sy_slprintf_fix(msg + len,sizeof(msg) - len ,LNG_FA,zones[i].name);
-            		isStableActive[i] = false;
-            	}
-            }
-
-            if (SendSMS_Safe(msg, phone[0].number, LNG_FA)) {
-                APP_DEBUG("[ALERT] SMS sent at %ums.\r\n", now);
-            }
-
-            // Pulse output
-            Ql_GPIO_SetLevel(ALARM_OUTPUT_PIN, PINLEVEL_HIGH);
-            Ql_Sleep(500);
-            Ql_GPIO_SetLevel(ALARM_OUTPUT_PIN, PINLEVEL_LOW);
-
-            // Block next for 30s
-            nextAllowedTime = now + COOLDOWN_MS;
-        }
-
-        Ql_Sleep(20);
-    }
-}
 
 /*****************************************************************************
  * FUNCTION
@@ -234,7 +138,6 @@ void proc_main_task(s32 iTaskID)
                 }
 
                 get_imei();
-                device_load_config();
                 break;
             }
         case MSG_ID_URC_INDICATION:
@@ -341,7 +244,7 @@ void proc_main_task(s32 iTaskID)
                         // - Prevents data loss during rapid SMS bursts
                         // - SmsQueue uses volatile counters for cooperative RTOS safety
                         if (SmsQueue_Push(&extractedSms)) {
-                            APP_DEBUG("[MAIN] ✅ SMS queued (total: %d)\r\n", SmsQueue_Count());
+                            APP_DEBUG("[MAIN] SMS queued (total: %d)\r\n", SmsQueue_Count());
 
                             // Notify analyzer task using system message
                             // Critical parameters:
@@ -377,6 +280,100 @@ void proc_main_task(s32 iTaskID)
     }
 }
 
+/**
+ * @brief Initializes GPIOs required for zone monitoring.
+ *
+ * - ZONE_SENSOR_PIN: input, pull-up (active-low sensor)
+ * - STATUS_OUTPUT_PIN: output, initial LOW, pull-up (optional for LED/relay)
+ */
+static void GPIO_Program(void)
+{
+	APP_DEBUG_TRACE;
+    // Initialize sensor input (active-low)
+	for (u8 i = 0; i < ZONE_COUNT; i++) {
+		Ql_GPIO_Init(zones[i].pin, PINDIRECTION_IN, PINLEVEL_HIGH, PINPULLSEL_PULLUP);
+		APP_DEBUG("[GPIO] zones[%u].pin configured as GPIO INPUT with PULL-UP\r\n", i);
+
+		Enum_PinLevel level = Ql_GPIO_GetLevel(zones[i].pin);
+		APP_DEBUG("[GPIO] zones[%u].pin pin level = %d (0=LOW, 1=HIGH)\r\n", i, level);
+	}
+
+    // Initialize status output
+    Ql_GPIO_Init(ALARM_OUTPUT_PIN, PINDIRECTION_OUT, PINLEVEL_LOW, PINPULLSEL_PULLUP);
+    APP_DEBUG("<-- ALARM_OUTPUT_PIN initialized as OUTPUT (initial LOW, pull-up) -->\r\n");
+
+    APP_DEBUG("[GPIO] GPIO direction [%s]: %d\r\n", "ALARM_OUTPUT_PIN", Ql_GPIO_GetDirection(ALARM_OUTPUT_PIN));
+    APP_DEBUG("[GPIO] GPIO level [%s]: %d\r\n\r\n", "ALARM_OUTPUT_PIN", Ql_GPIO_GetLevel(ALARM_OUTPUT_PIN));
+}
+
+/**
+ * @brief Zone monitoring: one SMS per 30s window, only if sensor is active at window end.
+ *
+ * Behavior:
+ * - First activation → immediate SMS.
+ * - Then, no SMS for exactly 30s — regardless of sensor activity.
+ * - At 30s mark: if sensor is ACTIVE → send SMS and restart 30s window.
+ * - Supports: door (magnet), smoke, PIR — all active-LOW.
+ */
+void proc_zone_task(s32 iTaskID)
+{
+    GPIO_Program();
+
+    // --- State for TWO zones (same as your single-zone logic) ---
+    static u32 nextAllowedTime = 0;
+    static u32 lastDebounce[ZONE_COUNT] = {0};
+    static bool isStableActive[ZONE_COUNT] = {false};
+
+    const u32 COOLDOWN_MS = 30000;
+    const u32 DEBOUNCE_MS = 100;
+
+    while (TRUE) {
+    	u32 now = Ql_GetMsSincePwrOn();
+    	bool anyActive = false;
+
+        for (u8 i = 0; i < ZONE_COUNT; i++) {
+			if (Ql_GPIO_GetLevel(zones[i].pin)  == PINLEVEL_LOW) {
+				if (!isStableActive[i] && (now - lastDebounce[i]) > DEBOUNCE_MS) {
+					isStableActive[i] = true;
+					anyActive = true;
+				}
+			} else {
+//				if (isStableActive[i] && (now - lastDebounce[i]) > DEBOUNCE_MS) {
+//					isStableActive[i] = false;
+//				}
+				lastDebounce[i] = now;
+			}
+        }
+
+        // --- Send aggregated SMS every 30s, ONLY if at least one is active ---
+        if (now >= nextAllowedTime && anyActive) {
+            char msg[512];
+            int len = Ql_sprintf(msg, ascii_to_utf16_hex("⚠️ اخطار "));
+
+            for (u8 i = 0; i < ZONE_COUNT; i++) {
+            	if (isStableActive[i]){
+            		len += Sy_slprintf_fix(msg + len,sizeof(msg) - len ,LNG_FA,"\r\nسرقت در ");
+            		len += Sy_slprintf_fix(msg + len,sizeof(msg) - len ,LNG_FA,zones[i].name);
+            		isStableActive[i] = false;
+            	}
+            }
+
+            if (SendSMS_Safe(msg, phone[0].number, LNG_FA)) {
+                APP_DEBUG("[ALERT] SMS sent at %ums.\r\n", now);
+            }
+
+            // Pulse output
+            Ql_GPIO_SetLevel(ALARM_OUTPUT_PIN, PINLEVEL_HIGH);
+            Ql_Sleep(500);
+            Ql_GPIO_SetLevel(ALARM_OUTPUT_PIN, PINLEVEL_LOW);
+
+            // Block next for 30s
+            nextAllowedTime = now + COOLDOWN_MS;
+        }
+
+        Ql_Sleep(20);
+    }
+}
 
 /**
  * @brief SMS Analyzer Task - Processes incoming SMS messages from queue
@@ -402,9 +399,7 @@ void proc_sms_analyzer_task(s32 iTaskID)
         // - Task yields CPU to higher-priority tasks during wait
         Ql_OS_GetMessage(&msg);
 
-        APP_DEBUG("[ANALYZER] msg\r\n");
-
-
+       APP_DEBUG_TRACE;
 
         // Process ALL queued SMS messages in this cycle
         // Why while() loop? Prevents message starvation if multiple SMS arrive rapidly

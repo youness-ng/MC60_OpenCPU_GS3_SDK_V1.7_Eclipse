@@ -170,4 +170,42 @@ void Sy_strlcat(char* des, const char* src, const u32 total_size);
 
 int Sy_slprintf_fix(char* dest, int size, int lang, const char* src);
 
+
+
+
+
+/**
+ * @brief حذف کاراکتر مشخص از ابتدا و انتهای رشته (in-place)
+ * @param str: رشته ورودی (باید mutable باشد — نه رشته literal)
+ * @param ch: کاراکتری که باید حذف شود (مثلاً ' ' یا '0')
+ * @return char*: اشاره‌گر به رشتهٔ trim شده (همان str)
+ */
+char* Sy_trim_both(char* str, char ch);
+
+/**
+ * @brief حذف کاراکتر مشخص فقط از ابتدا رشته (in-place)
+ * @param str: رشته ورودی
+ * @param ch: کاراکتر مورد نظر
+ * @return char*: اشاره‌گر به رشتهٔ trim شده
+ */
+char* Sy_trim_left(char* str, char ch);
+
+/**
+ * @brief حذف کاراکتر مشخص فقط از انتها رشته (in-place)
+ * @param str: رشته ورودی
+ * @param ch: کاراکتر مورد نظر
+ * @return char*: اشاره‌گر به رشتهٔ trim شده
+ */
+char* Sy_trim_right(char* str, char ch);
+
+/**
+ * @brief حذف whitespace (space, \t, \r, \n) از ابتدا و انتها (in-place)
+ * @param str: رشته ورودی
+ * @return char*: اشاره‌گر به رشتهٔ trim شده
+ */
+char* Sy_trim_whitespace(char* str);
+
+
+void parse_fixed_field(char* dst, const char* src, u32 offset, u32 len);
+
 #endif // SAYEH_TEXT_PARSER_H

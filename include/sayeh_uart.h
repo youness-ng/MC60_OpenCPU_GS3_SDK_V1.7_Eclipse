@@ -37,7 +37,7 @@ static char DBG_BUFFER[DBG_BUF_LEN];
 //Ql_sprintf(DBG_BUFFER, "[%s:%d] " FORMAT, __FILE__, __LINE__, ##__VA_ARGS__); \
 
 #define APP_DEBUG(FORMAT, ...) do { \
-	Ql_sprintf(DBG_BUFFER, FORMAT, ##__VA_ARGS__); \
+	Ql_snprintf(DBG_BUFFER, DBG_BUF_LEN, FORMAT, ##__VA_ARGS__); \
     u32 len = Ql_strlen(DBG_BUFFER); \
     if (len >= DBG_BUF_LEN) { \
         len = DBG_BUF_LEN - 1; \
@@ -47,6 +47,8 @@ static char DBG_BUFFER[DBG_BUF_LEN];
 #else
 #define APP_DEBUG(FORMAT, ...)
 #endif
+
+#define APP_DEBUG_TRACE APP_DEBUG("\r\n[%s] [%s:%d] >\r\n", __FUNCTION__, __FILE__, __LINE__)
 
 ///***********************************************************************
 // * EXTERNAL GLOBAL VARIABLES

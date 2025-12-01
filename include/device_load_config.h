@@ -33,9 +33,9 @@
 #define PHONE_RECORD_SIZE           (PHONE_NUMBER_LEN + PHONE_PASSWORD_LEN + PHONE_ENABLE_LEN + (3 * FIELD_DELIM_LEN))
 
 // Start offsets for phone fields (for user index i)
-#define PHONE_NUMBER_START(i)       ((i) * PHONE_RECORD_SIZE + 0)
-#define PHONE_PASSWORD_START(i)     ((i) * PHONE_RECORD_SIZE + MAX_VALID_PHONE + FIELD_DELIM_LEN)
-#define PHONE_ENABLE_START(i)       ((i) * PHONE_RECORD_SIZE + MAX_VALID_PHONE + MAX_VALID_PASSWORD + (2 * FIELD_DELIM_LEN))
+#define PHONE_NUMBER_START(i)       ((i) * PHONE_RECORD_SIZE)
+#define PHONE_PASSWORD_START(i)     (PHONE_NUMBER_START(i) 	 + MAX_VALID_PHONE + FIELD_DELIM_LEN)
+#define PHONE_ENABLE_START(i)       (PHONE_PASSWORD_START(i) + MAX_VALID_PASSWORD + FIELD_DELIM_LEN)
 
 /* =============================================================================
  *  GLOBAL DEVICE CONFIGURATION OFFSETS
@@ -117,6 +117,7 @@ typedef struct {
     char password[PHONE_PASSWORD_LEN];  ///< Primary password (max 14 chars + null terminator)
 } authorized_phone_t;
 
+extern authorized_phone_t phone[MAX_AUTHORIZED_PHONES];
 /**
  * @brief Global device configuration singleton
  */
