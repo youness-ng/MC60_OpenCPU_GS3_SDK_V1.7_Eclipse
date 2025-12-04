@@ -37,6 +37,71 @@
 #define PHONE_PASSWORD_START(i)     (PHONE_NUMBER_START(i) 	 + MAX_VALID_PHONE + FIELD_DELIM_LEN)
 #define PHONE_ENABLE_START(i)       (PHONE_PASSWORD_START(i) + MAX_VALID_PASSWORD + FIELD_DELIM_LEN)
 
+
+// Total number of configurable zones
+#define ZONE_COUNT 2
+
+// Maximum length for zone name (including null terminator)
+// Supports long Persian/UTF-8 names
+#define MAX_ZONE_NAME_LEN 100
+
+/**
+ * @brief Zone operating mode (behavior type)
+ *
+ * Determines how the zone responds to sensor triggers,
+ * depending on system armed state and priority.
+ */
+typedef enum {
+    ZONE_MODE_DISABLED = 0,     ///< Disabled: no action on trigger
+    ZONE_MODE_BYPASSABLE,       ///< Bypassable (Hidden): can be excluded before arming
+    ZONE_MODE_CHIME,            ///< Chime: audible alert only (no alarm), typically in disarmed state
+    ZONE_MODE_SECURITY,         ///< Security: triggers alarm only when system is armed
+    ZONE_MODE_24H,              ///< 24-Hour: always active, regardless of arm/disarm state
+    ZONE_MODE_FIRE,             ///< Fire: high-priority, immediate alarm, latching behavior
+    ZONE_MODE_EMERGENCY         ///< Emergency (Panic/Medical): highest priority, no entry/exit delay
+} ZoneType;
+
+/**
+ * @brief Normal electrical state of the sensor
+ *
+ * Defines the resting state of the sensor circuit:
+ * - Normally Open (NO): circuit closed on trigger (e.g., door opens → contact closes)
+ * - Normally Closed (NC): circuit opened on trigger (e.g., door opens → contact opens)
+ */
+typedef enum {
+    ZONE_NORMALLY_OPEN = 0,     ///< Normally Open (NO)
+    ZONE_NORMALLY_CLOSED = 1    ///< Normally Closed (NC)
+} ZoneNormalState;
+
+/**
+ * @brief Semi-active (Stay/Partial Arm) policy
+ *
+ * Controls whether the zone is active during semi-armed modes
+ * (e.g., "Stay" mode when user is at home).
+ */
+typedef enum {
+    ZONE_BLOCK_IN_SEMI_ACTIVE = 0,  ///< Zone is disabled in semi-active mode
+    ZONE_ALLOW_IN_SEMI_ACTIVE = 1   ///< Zone remains active in semi-active mode
+} ZoneSemiActivePolicy;
+
+/**
+ * @brief Zone configuration structure
+ *
+ * Holds static and dynamic configuration for a single zone.
+ * Note: `name` is mutable at runtime (non-const), unlike the rest.
+ */
+typedef struct {
+    Enum_PinName pin;                         ///< GPIO pin connected to the sensor
+    char name[MAX_ZONE_NAME_LEN];             ///< Zone name (mutable at runtime, e.g., via SMS/config)
+    ZoneType zone_mode;                       ///< Operating mode (e.g., SECURITY, FIRE)
+    ZoneNormalState normal_state;             ///< Expected resting state (NO/NC)
+    ZoneSemiActivePolicy semi_active_policy;  ///< Behavior in semi-armed state
+} ZoneInfo;
+
+// --- External declarations ---
+
+extern ZoneInfo zones[];
+
 /* =============================================================================
  *  GLOBAL DEVICE CONFIGURATION OFFSETS
  * ============================================================================*/

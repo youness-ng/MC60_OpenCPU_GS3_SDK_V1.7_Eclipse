@@ -50,21 +50,9 @@
 
 #define TASK_ID_SMS_ANALYZER 12
 
-
 // Pin definitions (static const for encapsulation)
 static const Enum_PinName ALARM_OUTPUT_PIN = PINNAME_RTS;
 
-typedef struct {
-    Enum_PinName pin;
-    const char* name;
-} ZoneInfo;
-
-// تعریف زون‌ها
-#define ZONE_COUNT 2
-static const ZoneInfo zones[] = {
-    { PINNAME_PCM_CLK, "خانه" },
-    { PINNAME_PCM_OUT, "انبار" }
-};
 ///***********************************************************************
 // * STRUCT TYPE DEFINITIONS
 //************************************************************************/
@@ -80,11 +68,6 @@ static const ZoneInfo zones[] = {
 ///***********************************************************************
 // * MACRO FUNCTION DEFINITIONS
 //************************************************************************/
-
-
-
-
-
 
 
 /*****************************************************************************

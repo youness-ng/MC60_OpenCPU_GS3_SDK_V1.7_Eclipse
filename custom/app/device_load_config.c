@@ -49,6 +49,27 @@ device_config_t device_config = {
 char second_password[SECOND_PASSWORD_LEN] = {0};
 char second_password_unicode[SECOND_PASSWORD_LEN * 4] = {0};
 
+
+ZoneInfo zones[ZONE_COUNT];
+
+// Static zone configuration array (non-const to allow runtime name updates)
+ZoneInfo zones[] = {
+    {
+        PINNAME_PCM_CLK,
+        "خانه",
+        ZONE_MODE_SECURITY,          // Fixed: was 'zoneType' → 'zone_mode'
+        ZONE_NORMALLY_CLOSED,     // Fixed: was 'normalState' → 'normal_state'
+        ZONE_ALLOW_IN_SEMI_ACTIVE  // Fixed: was 'semiActivePolicy' → 'semi_active_policy'
+    },
+    {
+        PINNAME_PCM_OUT,
+        "انبار",
+        ZONE_MODE_CHIME,
+        ZONE_NORMALLY_OPEN,
+        ZONE_BLOCK_IN_SEMI_ACTIVE
+    }
+};
+
 // =============================================================================
 // STATIC LOADER FUNCTIONS
 // =============================================================================
