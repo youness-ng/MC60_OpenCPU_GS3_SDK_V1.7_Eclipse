@@ -107,505 +107,6 @@ typedef enum {
 } ConfigType;
 
 // =============================================================================
-// STATIC LOADER FUNCTIONS
-// =============================================================================
-
-/**
- * @brief Load owner phone configuration (Phone[0]) from raw buffer.
- *
- * Parses phone number, primary password, and secondary password (UTF-16).
- * Validates lengths and applies defaults on failure.
- *
- * @param[in] data_read Pointer to raw configuration buffer (UFS format), or NULL.
- */
-static void load_owner_phones(const char* data_read) {
-    phone[0].enable = DEACTIVE;
-
-    APP_DEBUG_TRACE;
-    if (data_read == NULL) return;
-
-    Ql_memset(second_password, 0, sizeof(second_password));
-    Ql_memset(second_password_unicode, 0, sizeof(second_password_unicode));
-
-    // Extract phone number at fixed offset
-    parse_fixed_field(phone[0].number, data_read, PHONE_NUMBER_START(0), PHONE_NUMBER_LEN);
-
-    u32 len_number = Ql_strlen(phone[0].number);
-    if (len_number > MIN_VALID_PHONE && len_number < MAX_VALID_PHONE) {
-        phone[0].enable = ACTIVE;
-
-        // Extract primary password
-        parse_fixed_field(phone[0].password, data_read, PHONE_PASSWORD_START(0), PHONE_PASSWORD_LEN);
-
-        u32 len_pass = Ql_strlen(phone[0].password);
-        if (len_pass <= MIN_VALID_PASSWORD || len_pass >= MAX_VALID_PASSWORD) {
-            Ql_strcpy(phone[0].password, "1234");
-        }
-
-        // Extract secondary password (ASCII)
-        parse_fixed_field(second_password, data_read, SECOND_PASSWORD_START, SECOND_PASSWORD_LEN);
-
-        u32 len_sec = Ql_strlen(second_password);
-        if (len_sec > MIN_VALID_PASSWORD && len_sec < MAX_VALID_PASSWORD) {
-            if (!utf8_to_utf16_hex(second_password_unicode, second_password, sizeof(second_password_unicode))) {
-                second_password[0] = '\0';
-                second_password_unicode[0] = '\0';
-            }
-        } else {
-            second_password[0] = '\0';
-            second_password_unicode[0] = '\0';
-        }
-    } else {
-        Ql_strcpy(phone[0].number, "9");
-        Ql_strcpy(phone[0].password, "1234");
-        second_password[0] = '\0';
-        second_password_unicode[0] = '\0';
-    }
-
-    APP_DEBUG("Phone[0].Number: %s\r\n", phone[0].number);
-    APP_DEBUG("Phone[0].Password: %s\r\n", phone[0].password);
-    APP_DEBUG("Second_Password: %s\r\n", second_password);
-    APP_DEBUG("Second_Password_unicode: %s\r\n", second_password_unicode);
-}
-
-/**
- * @brief Load a single user phone configuration (indices 1 to MAX_AUTHORIZED_PHONES - 1).
- *
- * Parses phone number, enable flag, and password. Applies validation and defaults.
- *
- * @param[in] data_read    Pointer to raw configuration buffer (UFS format), or NULL.
- * @param[in] phone_index  Index of the phone entry to load (must be ≥ 1).
- */
-static void load_user_phones(const char* data_read, u8 phone_index) {
-    phone[phone_index].enable = DEACTIVE;
-
-    APP_DEBUG_TRACE;
-    if (data_read == NULL) return;
-
-    parse_fixed_field(phone[phone_index].number, data_read, PHONE_NUMBER_START(phone_index), PHONE_NUMBER_LEN);
-
-    u32 len_number = Ql_strlen(phone[phone_index].number);
-    if (len_number > MIN_VALID_PHONE && len_number < MAX_VALID_PHONE) {
-        char en_char = data_read[PHONE_ENABLE_START(phone_index)];
-        phone[phone_index].enable = (en_char == '1') ? ACTIVE : DEACTIVE;
-
-        parse_fixed_field(phone[phone_index].password, data_read, PHONE_PASSWORD_START(phone_index), PHONE_PASSWORD_LEN);
-
-        u32 len_pass = Ql_strlen(phone[phone_index].password);
-        if (len_pass <= MIN_VALID_PASSWORD || len_pass >= MAX_VALID_PASSWORD) {
-            phone[phone_index].password[0] = '\0';
-        }
-    } else {
-        Ql_strcpy(phone[phone_index].number, "9");
-        phone[phone_index].password[0] = '\0';
-    }
-
-    APP_DEBUG("Phone[%d].Number: %s\r\n", phone_index, phone[phone_index].number);
-    APP_DEBUG("Phone[%d].Enable: %u\r\n", phone_index, phone[phone_index].enable);
-    APP_DEBUG("Phone[%d].Password: %s\r\n", phone_index, phone[phone_index].password);
-}
-
-/**
- * @brief Load all user phone configurations (indices 1 to MAX_AUTHORIZED_PHONES - 1).
- *
- * Invokes @ref load_user_phones for each user phone slot.
- *
- * @param[in] data_read Pointer to raw configuration buffer (UFS format), or NULL.
- */
-static void load_users_phones(const char* data_read) {
-    for (u8 i = 1; i < MAX_AUTHORIZED_PHONES; i++) {
-        load_user_phones(data_read, i);
-    }
-}
-
-/**
- * @brief Load global device configuration from raw buffer.
- *
- * Parses battery alarm flag, device phone, Android version, IMEI, IP, and port.
- * Applies validation and fallback defaults where appropriate.
- *
- * @param[in] data_read Pointer to raw configuration buffer (UFS format), or NULL.
- */
-static void load_global_config(const char* data_read) {
-    APP_DEBUG_TRACE;
-    if (data_read == NULL) return;
-
-    char alarm_char = data_read[ALARM_BAT_EN_START];
-    device_config.alarm_bat_en = (alarm_char == '1') ? 1 : 0;
-
-    parse_fixed_field(device_config.device_phone, data_read, DEVICE_PHONE_START, DEVICE_PHONE_LEN);
-
-    u32 len_phone = Ql_strlen(device_config.device_phone);
-    if (len_phone <= MIN_VALID_PHONE || len_phone >= MAX_VALID_PHONE) {
-        device_config.device_phone[0] = '\0';
-    }
-
-    parse_fixed_field(device_config.android_ver, data_read, ANDROID_VER_START, ANDROID_VER_LEN);
-
-    parse_fixed_field(device_config.imei, data_read, IMEI_START, IMEI_LEN);
-
-    u32 len_imei = Ql_strlen(device_config.imei);
-    if (len_imei <= MIN_VALID_IMEI || len_imei >= MAX_VALID_IMEI) {
-        device_config.imei[0] = '\0';
-    }
-
-    parse_fixed_field(device_config.ip, data_read, IP_START, IP_LEN);
-
-    if (Ql_strlen(device_config.ip) == 0) {
-        Sy_strlcpy(device_config.ip, "www.sayehgps.ir", IP_LEN);
-    }
-
-    parse_fixed_field(device_config.port, data_read, PORT_START, PORT_LEN);
-
-    if (Ql_strlen(device_config.port) == 0) {
-        Ql_strcpy(device_config.port, "13421");
-    }
-
-    APP_DEBUG("AlarmBatEn: %u\r\n", device_config.alarm_bat_en);
-    APP_DEBUG("Device_Phone: %s\r\n", device_config.device_phone);
-    APP_DEBUG("Android_Ver: %s\r\n", device_config.android_ver);
-    APP_DEBUG("IMEI: %s\r\n", device_config.imei);
-    APP_DEBUG("IP: %s\r\n", device_config.ip);
-    APP_DEBUG("PORT: %s\r\n", device_config.port);
-}
-
-/**
- * @brief Load configuration for a single zone by index from raw buffer.
- *
- * Parses zone name, mode, normal state, and semi-active policy using fixed offsets.
- * Validates name length and clamps invalid mode values to @ref ZONE_MODE_SECURITY.
- *
- * @param[in] data_read Pointer to raw configuration buffer (UFS format).
- * @param[in] index     Zone index (0-based, must be < ZONE_COUNT).
- */
-static void load_zone(const char* data_read, u8 index) {
-    parse_fixed_field(zones[index].name, data_read, ZONE_NAME_START(index), ZONE_NAME_LEN);
-
-    u32 len_zone_name = Ql_strlen(zones[index].name);
-    if (len_zone_name <= MIN_VALID_ZONE_NAME || len_zone_name >= ZONE_NAME_LEN) {
-        zones[index].name[0] = '\0';
-    }
-
-    zones[index].zone_mode = data_read[ZONE_MODE_START(index)] - '0';
-    if (zones[index].zone_mode && zones[index].zone_mode >= ZONE_MODE_MAX) {
-        zones[index].zone_mode = ZONE_MODE_SECURITY;
-    }
-
-    zones[index].normal_state = (data_read[ZONE_NORMAL_STATE_START(index)] == '1') ? 1 : 0;
-    zones[index].semi_active_policy = (data_read[SEMI_ACTIVE_POLICY_START(index)] == '1') ? 1 : 0;
-
-    APP_DEBUG("zones[%u].name: %s\r\n", index, zones[index].name);
-    APP_DEBUG("zones[%u].zone_mode: %u\r\n", index, zones[index].zone_mode);
-    APP_DEBUG("zones[%u].normal_state: %u\r\n", index, zones[index].normal_state);
-    APP_DEBUG("zones[%u].semi_active_policy: %u\r\n", index, zones[index].semi_active_policy);
-}
-
-/**
- * @brief Load global system alarm status from the end of the configuration buffer.
- *
- * Reads alarm status byte located at offset `ZONE_COUNT * ZONE_RECORD_SIZE`,
- * converts ASCII digit to @ref AlarmStatus enum, and logs result.
- *
- * @param[in] data_read Pointer to raw configuration buffer (UFS format).
- */
-static void load_system_alarm_status(const char* data_read) {
-    int alarm_offset = ZONE_COUNT * ZONE_RECORD_SIZE;
-    char alarm_char = data_read[alarm_offset];
-    system_alarm_status = (AlarmStatus)(alarm_char - '0');
-
-    APP_DEBUG("system_alarm_status: %u\r\n", system_alarm_status);
-}
-
-/**
- * @brief Load all zone configurations and system alarm status.
- *
- * Iterates through all zones and calls @ref load_zone for each.
- * Finally, loads system-wide alarm status via @ref load_system_alarm_status.
- *
- * @param[in] data_read Pointer to raw configuration buffer (UFS format), or NULL.
- */
-static void load_zones_config(const char* data_read) {
-    APP_DEBUG_TRACE;
-    if (data_read == NULL) return;
-
-    for (u8 i = 0; i < ZONE_COUNT; i++) {
-        load_zone(data_read, i);
-    }
-
-    load_system_alarm_status(data_read);
-}
-
-// =============================================================================
-// PUBLIC FUNCTIONS
-// =============================================================================
-
-/**
- * @brief Parse configuration buffer into internal structures.
- *
- * Supports both main and zone configs. Falls back to hard-coded defaults if needed.
- *
- * @param[in] config_buffer Pointer to raw config buffer (UFS), or NULL.
- * @param[in] type          Configuration type: @ref CONFIG_MAIN or @ref CONFIG_ZONE.
- * @param[in] is_default    If true, config_buffer is ignored and defaults are applied.
- */
-static void load_config_from_buffer(const char* config_buffer,
-                                    ConfigType type,
-                                    bool is_default)
-{
-    if (is_default) {
-        APP_DEBUG("\r\n[CONFIG] Applying hard-coded default configuration.\r\n");
-    } else {
-        APP_DEBUG("\r\n[CONFIG] Parsing configuration from buffer:\r\n[%s]\r\n",
-                  config_buffer ? config_buffer : "<NULL>");
-    }
-
-    if (type == CONFIG_MAIN) {
-        // Reset main config structures
-        Ql_memset(&phone, 0, sizeof(phone));
-        Ql_memset(&device_config, 0, sizeof(device_config));
-
-        // Load sub-sections
-        load_owner_phones(config_buffer);
-        load_users_phones(config_buffer);
-        load_global_config(config_buffer);
-    } else if (type == CONFIG_ZONE) {
-        // Reset zone config
-        Ql_memset(&zones, 0, sizeof(zones));
-
-        // Load zone-specific data
-        load_zones_config(config_buffer);
-    }
-
-    APP_DEBUG("[CONFIG] Loading completed.\r\n");
-}
-
-/**
- * @brief Load configuration generically from UFS or fallback to defaults.
- *
- * Checks file existence. If missing, saves and loads default config.
- * If present, loads and parses from UFS.
- *
- * @param[in] persistent_file Path to the persistent config file (e.g., "/main.cfg").
- * @param[in] default_cfg     Hard-coded default config string (UFS format).
- * @param[in] type            Configuration type (@ref CONFIG_MAIN or @ref CONFIG_ZONE).
- */
-void load_config_generic(const char* persistent_file,
-                         const char* default_cfg,
-                         ConfigType type)
-{
-    APP_DEBUG_TRACE;
-    APP_DEBUG("\r\n[CONFIG] Loading config from file: %s\r\n", persistent_file);
-
-    char buffer_temp[MAIN_CONFIG_END] = {0};
-
-    s32 ret = Ql_FS_Check(persistent_file);
-    if (ret != QL_RET_OK) {
-        APP_DEBUG("[CONFIG] File not found. Creating with default values.\r\n");
-
-        if (save_array_to_ufs(persistent_file, default_cfg, Ql_strlen(default_cfg))) {
-            APP_DEBUG("[CONFIG] Default config saved to UFS successfully.\r\n");
-            load_config_from_buffer(default_cfg, type, true);
-        } else {
-            APP_DEBUG("[CONFIG] Failed to save default config to UFS!\r\n");
-            load_config_from_buffer(NULL, type, true); // fallback: hard-coded defaults
-        }
-    } else {
-        APP_DEBUG("[CONFIG] File exists. Loading from UFS...\r\n");
-        load_array_from_ufs(persistent_file, buffer_temp, sizeof(buffer_temp));
-        load_config_from_buffer(buffer_temp, type, false);
-    }
-}
-
-/**
- * @brief Generate and load main configuration (phones, server, etc.).
- *
- * Constructs a default configuration string in fixed-width UFS format,
- * then calls @ref load_config_generic to persist/load it.
- *
- * @param[in] persistent_file Path to main config file (e.g., "/main.cfg").
- */
-void load_main_config(const char* persistent_file) {
-    // Mapping: Phone[i].Number,Phone[i].Password,Phone[i].Enable,...
-    // ...Second_Password,AlarmBatEn,Device_Phone,Android_Ver,IMEI,IP,PORT
-
- //   u16 max_len = 1024;
-    char default_cfg[MAIN_CONFIG_END];
-    memset(default_cfg, 0, sizeof(default_cfg));
-
-    // Default phone data for 4 entries
-    const char* phone_numbers[4] = {
-        "09379315072",
-        "09158052858",
-        "",
-        ""
-    };
-    const char* phone_passwords[4] = {
-        "1234",
-        "",
-        "",
-        ""
-    };
-    int phone_enable[4] = {1, 0, 0, 0};
-
-    // Global defaults
-    const char* second_password = "12345";
-    int alarm_bat_en = 1;
-    const char* device_phone = "";
-    const char* android_ver = "0";
-    const char* imei = "";
-    const char* ip = "www.sayehgps.ir";
-    const char* port = "13421";
-
-    char* p = default_cfg;
-
-    // Build phone records (fixed-width fields)
-    for (int i = 0; i < 4; i++) {
-        // Phone number (fixed width)
-        memset(p, ' ', PHONE_NUMBER_LEN);
-        int copy_len = strlen(phone_numbers[i]);
-        if (copy_len > PHONE_NUMBER_LEN) copy_len = PHONE_NUMBER_LEN;
-        memcpy(p, phone_numbers[i], copy_len);
-        p += PHONE_NUMBER_LEN;
-
-        *p++ = ',';
-
-        // Password (fixed width)
-        memset(p, ' ', PHONE_PASSWORD_LEN);
-        copy_len = strlen(phone_passwords[i]);
-        if (copy_len > PHONE_PASSWORD_LEN) copy_len = PHONE_PASSWORD_LEN;
-        memcpy(p, phone_passwords[i], copy_len);
-        p += PHONE_PASSWORD_LEN;
-
-        *p++ = ',';
-
-        // Enable flag
-        *p++ = '0' + phone_enable[i];
-        *p++ = ',';
-    }
-
-    // Remaining global fields
-    // Second_Password
-    memset(p, ' ', MAX_VALID_PASSWORD);
-    int copy_len = strlen(second_password);
-    if (copy_len > MAX_VALID_PASSWORD) copy_len = MAX_VALID_PASSWORD;
-    memcpy(p, second_password, copy_len);
-    p += MAX_VALID_PASSWORD;
-    *p++ = ',';
-
-    // AlarmBatEn
-    *p++ = '0' + alarm_bat_en;
-    *p++ = ',';
-
-    // Device_Phone
-    memset(p, ' ', PHONE_NUMBER_LEN);
-    copy_len = strlen(device_phone);
-    if (copy_len > PHONE_NUMBER_LEN) copy_len = PHONE_NUMBER_LEN;
-    memcpy(p, device_phone, copy_len);
-    p += PHONE_NUMBER_LEN;
-    *p++ = ',';
-
-    // Android_Ver (fixed 8 chars)
-    memset(p, ' ', ANDROID_VER_LEN);
-    copy_len = strlen(android_ver);
-    if (copy_len > ANDROID_VER_LEN) copy_len = ANDROID_VER_LEN;
-    memcpy(p, android_ver, copy_len);
-    p += ANDROID_VER_LEN;
-    *p++ = ',';
-
-    // IMEI (16 chars max)
-    memset(p, ' ', IMEI_LEN);
-    copy_len = strlen(imei);
-    if (copy_len > IMEI_LEN) copy_len = IMEI_LEN;
-    memcpy(p, imei, copy_len);
-    p += IMEI_LEN;
-    *p++ = ',';
-
-    // IP/Domain (32 chars)
-    memset(p, ' ', IP_LEN);
-    copy_len = strlen(ip);
-    if (copy_len > IP_LEN) copy_len = IP_LEN;
-    memcpy(p, ip, copy_len);
-    p += IP_LEN;
-    *p++ = ',';
-
-    // PORT (8 chars)
-    memset(p, ' ', PORT_LEN);
-    copy_len = strlen(port);
-    if (copy_len > PORT_LEN) copy_len = PORT_LEN;
-    memcpy(p, port, copy_len);
-    p += PORT_LEN;
-    *p++ = ',';
-
-    // Final load
-    load_config_generic(persistent_file, default_cfg, CONFIG_MAIN);
-}
-
-/**
- * @brief Generate and load zone configuration.
- *
- * Constructs default zone config string in fixed-width format,
- * then invokes @ref load_config_generic for persistence.
- *
- * @param[in] persistent_file Path to zone config file (e.g., "/zone.cfg").
- */
-void load_zone_config(const char* persistent_file) {
-    // Mapping: zones[i].name,zones[i].zone_mode,zones[i].normal_state,zones[i].semi_active_policy
-
-//    u16 max_len = 512;
-    char default_cfg[ZONE_CONFIG_END];
-    memset(default_cfg, 0, sizeof(default_cfg));
-
-    const char* zone_names[ZONE_COUNT] = {
-        "زون یک",
-        "زون دو"
-    };
-    int zone_modes[ZONE_COUNT]    = {1, 0};
-    int zone_states[ZONE_COUNT]   = {0, 1};
-    int zone_policies[ZONE_COUNT] = {0, 1};
-
-    char* p = default_cfg;
-
-    for (int i = 0; i < ZONE_COUNT; i++) {
-        // Zone name (fixed 100 chars, space-padded)
-        memset(p, ' ', ZONE_NAME_LEN);
-        int copy_len = strlen(zone_names[i]);
-        if (copy_len > ZONE_NAME_LEN) copy_len = ZONE_NAME_LEN;
-        memcpy(p, zone_names[i], copy_len);
-        p += ZONE_NAME_LEN;
-
-        // mode
-        *p++ = ',';
-        *p++ = '0' + zone_modes[i];
-
-        // normal_state
-        *p++ = ',';
-        *p++ = '0' + zone_states[i];
-
-        // semi_active_policy
-        *p++ = ',';
-        *p++ = '0' + zone_policies[i];
-
-        // Record delimiter
-        *p++ = ',';
-    }
-
-    *p++ = '0' + ALARM_STATUS_OPEN;
-    *p++ = ',';
-
-    load_config_generic(persistent_file, default_cfg, CONFIG_ZONE);
-}
-
-/**
- * @brief Load full device configuration (main + zone).
- *
- * Invokes @ref main_load_config and @ref zone_load_config sequentially.
- */
-void load_device_config(void) {
-	load_main_config(MAIN_CONFIG_FILE);
-	load_zone_config(ZONE_CONFIG_FILE);
-}
-
-// =============================================================================
 // CONFIGURATION UPDATE HELPERS
 // =============================================================================
 
@@ -630,12 +131,10 @@ bool update_string_field_fixed(
     u32 max_width
 ) {
     if (!config_buffer || !value) return false;
-
     u32 len = Ql_strlen(value);
     if (len < min_width || len > max_width) {
         return false;
     }
-
     Ql_memcpy(&config_buffer[start_index], value, len);
     Ql_memset(&config_buffer[start_index + len], ' ', max_width - len);
     return true;
@@ -657,8 +156,46 @@ bool update_char_field(char* config_buffer, u32 start_index, char value_char) {
     return true;
 }
 
+/**
+ * @brief Apply a config updater function to all entries depending on config type.
+ *
+ * For CONFIG_MAIN, iterates over MAX_AUTHORIZED_PHONES.
+ * For CONFIG_ZONE, iterates over ZONE_COUNT.
+ *
+ * @param[in,out] config_buffer Raw configuration buffer.
+ * @param[in]     updater       Function to apply per entry.
+ * @param[in]     type          Config type (CONFIG_MAIN or CONFIG_ZONE).
+ * @return true if all calls returned true; false if any failed or inputs are invalid.
+ */
+static bool update_all_by_type(char* config_buffer,
+                               config_setter_func_t updater,
+                               ConfigType type)
+{
+    if (!config_buffer || !updater) return false;
+
+    u8 count = 0;
+    switch (type) {
+        case CONFIG_MAIN:
+            count = MAX_AUTHORIZED_PHONES;
+            break;
+        case CONFIG_ZONE:
+            count = ZONE_COUNT;
+            break;
+        default:
+            return false;
+    }
+
+    bool all_success = true;
+    for (u8 i = 0; i < count; i++) {
+        if (!updater(config_buffer, &i)) {
+            all_success = false;
+        }
+    }
+    return all_success;
+}
+
 // =============================================================================
-// FIELD-SPECIFIC UPDATERS
+// FIELD-SPECIFIC UPDATERS: MAIN CONFIG
 // =============================================================================
 
 /**
@@ -826,7 +363,9 @@ bool update_port(char* config_string, void* user_data) {
     );
 }
 
-//--------zone--------//
+// =============================================================================
+// FIELD-SPECIFIC UPDATERS: ZONE CONFIG
+// =============================================================================
 
 /**
  * @brief Update zone name field in config buffer for a given zone index.
@@ -909,8 +448,9 @@ bool update_AlarmStatus(char* config_string, void* user_data) {
     return update_char_field(config_string, ALARM_STATUS, '0' + en_alarm_status);
 }
 
+
 // =============================================================================
-// BULK UPDATERS
+// BULK UPDATERS: MAIN CONFIG
 // =============================================================================
 
 /**
@@ -924,15 +464,7 @@ bool update_AlarmStatus(char* config_string, void* user_data) {
  * @return true if all calls returned true; false if any failed.
  */
 static bool update_all_phones(char* config_buffer, config_setter_func_t updater) {
-    if (!config_buffer || !updater) return false;
-
-    bool all_success = true;
-    for (u8 i = 0; i < MAX_AUTHORIZED_PHONES; i++) {
-        if (!updater(config_buffer, &i)) {
-            all_success = false;
-        }
-    }
-    return all_success;
+	update_all_by_type(config_buffer, updater, CONFIG_MAIN);
 }
 
 /**
@@ -968,8 +500,9 @@ bool update_all_phone_enables(char* config_buffer, void* user_data) {
     return update_all_phones(config_buffer, update_phone_enable_fixed);
 }
 
-
-//--------zone--------//
+// =============================================================================
+// BULK UPDATERS: ZONE CONFIG
+// =============================================================================
 
 /**
  * @brief Apply a config updater function to all zones.
@@ -982,15 +515,7 @@ bool update_all_phone_enables(char* config_buffer, void* user_data) {
  * @return true if all calls returned true; false if any failed or inputs are invalid.
  */
 static bool update_all_zones(char* config_buffer, config_setter_func_t updater) {
-    if (!config_buffer || !updater) return false;
-
-    bool all_success = true;
-    for (u8 i = 0; i < ZONE_COUNT; i++) {
-        if (!updater(config_buffer, &i)) {
-            all_success = false;
-        }
-    }
-    return all_success;
+	return update_all_by_type(config_buffer, updater, CONFIG_ZONE);
 }
 
 /**
@@ -1038,7 +563,441 @@ bool update_all_zone_semi_active_policy(char* config_buffer, void* user_data) {
 }
 
 // =============================================================================
-// CONFIGURATION FILE I/O
+// STATIC LOADER FUNCTIONS: MAIN CONFIG
+// =============================================================================
+
+/**
+ * @brief Load owner phone configuration (Phone[0]) from raw buffer.
+ *
+ * Parses phone number, primary password, and secondary password (UTF-16).
+ * Validates lengths and applies defaults on failure.
+ *
+ * @param[in] data_read Pointer to raw configuration buffer (UFS format), or NULL.
+ */
+static void load_owner_phones(const char* data_read) {
+    phone[0].enable = DEACTIVE;
+    APP_DEBUG_TRACE;
+    if (data_read == NULL) return;
+    Ql_memset(second_password, 0, sizeof(second_password));
+    Ql_memset(second_password_unicode, 0, sizeof(second_password_unicode));
+    // Extract phone number at fixed offset
+    parse_fixed_field(phone[0].number, data_read, PHONE_NUMBER_START(0), PHONE_NUMBER_LEN);
+    u32 len_number = Ql_strlen(phone[0].number);
+    if (len_number > MIN_VALID_PHONE && len_number < MAX_VALID_PHONE) {
+        phone[0].enable = ACTIVE;
+        // Extract primary password
+        parse_fixed_field(phone[0].password, data_read, PHONE_PASSWORD_START(0), PHONE_PASSWORD_LEN);
+        u32 len_pass = Ql_strlen(phone[0].password);
+        if (len_pass <= MIN_VALID_PASSWORD || len_pass >= MAX_VALID_PASSWORD) {
+            Ql_strcpy(phone[0].password, "1234");
+        }
+        // Extract secondary password (ASCII)
+        parse_fixed_field(second_password, data_read, SECOND_PASSWORD_START, SECOND_PASSWORD_LEN);
+        u32 len_sec = Ql_strlen(second_password);
+        if (len_sec > MIN_VALID_PASSWORD && len_sec < MAX_VALID_PASSWORD) {
+            if (!utf8_to_utf16_hex(second_password_unicode, second_password, sizeof(second_password_unicode))) {
+                second_password[0] = '\0';
+                second_password_unicode[0] = '\0';
+            }
+        } else {
+            second_password[0] = '\0';
+            second_password_unicode[0] = '\0';
+        }
+    } else {
+        Ql_strcpy(phone[0].number, "9");
+        Ql_strcpy(phone[0].password, "1234");
+        second_password[0] = '\0';
+        second_password_unicode[0] = '\0';
+    }
+    APP_DEBUG("Phone[0].Number: %s\r\n", phone[0].number);
+    APP_DEBUG("Phone[0].Password: %s\r\n", phone[0].password);
+    APP_DEBUG("Second_Password: %s\r\n", second_password);
+    APP_DEBUG("Second_Password_unicode: %s\r\n", second_password_unicode);
+}
+
+/**
+ * @brief Load a single user phone configuration (indices 1 to MAX_AUTHORIZED_PHONES - 1).
+ *
+ * Parses phone number, enable flag, and password. Applies validation and defaults.
+ *
+ * @param[in] data_read    Pointer to raw configuration buffer (UFS format), or NULL.
+ * @param[in] phone_index  Index of the phone entry to load (must be ≥ 1).
+ */
+static void load_user_phones(const char* data_read, u8 phone_index) {
+    phone[phone_index].enable = DEACTIVE;
+    APP_DEBUG_TRACE;
+    if (data_read == NULL) return;
+    parse_fixed_field(phone[phone_index].number, data_read, PHONE_NUMBER_START(phone_index), PHONE_NUMBER_LEN);
+    u32 len_number = Ql_strlen(phone[phone_index].number);
+    if (len_number > MIN_VALID_PHONE && len_number < MAX_VALID_PHONE) {
+        char en_char = data_read[PHONE_ENABLE_START(phone_index)];
+        phone[phone_index].enable = (en_char == '1') ? ACTIVE : DEACTIVE;
+        parse_fixed_field(phone[phone_index].password, data_read, PHONE_PASSWORD_START(phone_index), PHONE_PASSWORD_LEN);
+        u32 len_pass = Ql_strlen(phone[phone_index].password);
+        if (len_pass <= MIN_VALID_PASSWORD || len_pass >= MAX_VALID_PASSWORD) {
+            phone[phone_index].password[0] = '\0';
+        }
+    } else {
+        Ql_strcpy(phone[phone_index].number, "9");
+        phone[phone_index].password[0] = '\0';
+    }
+    APP_DEBUG("Phone[%d].Number: %s\r\n", phone_index, phone[phone_index].number);
+    APP_DEBUG("Phone[%d].Enable: %u\r\n", phone_index, phone[phone_index].enable);
+    APP_DEBUG("Phone[%d].Password: %s\r\n", phone_index, phone[phone_index].password);
+}
+
+/**
+ * @brief Load all user phone configurations (indices 1 to MAX_AUTHORIZED_PHONES - 1).
+ *
+ * Invokes @ref load_user_phones for each user phone slot.
+ *
+ * @param[in] data_read Pointer to raw configuration buffer (UFS format), or NULL.
+ */
+static void load_users_phones(const char* data_read) {
+    for (u8 i = 1; i < MAX_AUTHORIZED_PHONES; i++) {
+        load_user_phones(data_read, i);
+    }
+}
+
+/**
+ * @brief Load global device configuration from raw buffer.
+ *
+ * Parses battery alarm flag, device phone, Android version, IMEI, IP, and port.
+ * Applies validation and fallback defaults where appropriate.
+ *
+ * @param[in] data_read Pointer to raw configuration buffer (UFS format), or NULL.
+ */
+static void load_global_config(const char* data_read) {
+    APP_DEBUG_TRACE;
+    if (data_read == NULL) return;
+    char alarm_char = data_read[ALARM_BAT_EN_START];
+    device_config.alarm_bat_en = (alarm_char == '1') ? 1 : 0;
+    parse_fixed_field(device_config.device_phone, data_read, DEVICE_PHONE_START, DEVICE_PHONE_LEN);
+    u32 len_phone = Ql_strlen(device_config.device_phone);
+    if (len_phone <= MIN_VALID_PHONE || len_phone >= MAX_VALID_PHONE) {
+        device_config.device_phone[0] = '\0';
+    }
+    parse_fixed_field(device_config.android_ver, data_read, ANDROID_VER_START, ANDROID_VER_LEN);
+    parse_fixed_field(device_config.imei, data_read, IMEI_START, IMEI_LEN);
+    u32 len_imei = Ql_strlen(device_config.imei);
+    if (len_imei <= MIN_VALID_IMEI || len_imei >= MAX_VALID_IMEI) {
+        device_config.imei[0] = '\0';
+    }
+    parse_fixed_field(device_config.ip, data_read, IP_START, IP_LEN);
+    if (Ql_strlen(device_config.ip) == 0) {
+        Sy_strlcpy(device_config.ip, "www.sayehgps.ir", IP_LEN);
+    }
+    parse_fixed_field(device_config.port, data_read, PORT_START, PORT_LEN);
+    if (Ql_strlen(device_config.port) == 0) {
+        Ql_strcpy(device_config.port, "13421");
+    }
+    APP_DEBUG("AlarmBatEn: %u\r\n", device_config.alarm_bat_en);
+    APP_DEBUG("Device_Phone: %s\r\n", device_config.device_phone);
+    APP_DEBUG("Android_Ver: %s\r\n", device_config.android_ver);
+    APP_DEBUG("IMEI: %s\r\n", device_config.imei);
+    APP_DEBUG("IP: %s\r\n", device_config.ip);
+    APP_DEBUG("PORT: %s\r\n", device_config.port);
+}
+
+// =============================================================================
+// STATIC LOADER FUNCTIONS: ZONE CONFIG
+// =============================================================================
+
+/**
+ * @brief Load configuration for a single zone by index from raw buffer.
+ *
+ * Parses zone name, mode, normal state, and semi-active policy using fixed offsets.
+ * Validates name length and clamps invalid mode values to @ref ZONE_MODE_SECURITY.
+ *
+ * @param[in] data_read Pointer to raw configuration buffer (UFS format).
+ * @param[in] index     Zone index (0-based, must be < ZONE_COUNT).
+ */
+static void load_zone(const char* data_read, u8 index) {
+    parse_fixed_field(zones[index].name, data_read, ZONE_NAME_START(index), ZONE_NAME_LEN);
+    u32 len_zone_name = Ql_strlen(zones[index].name);
+    if (len_zone_name <= MIN_VALID_ZONE_NAME || len_zone_name >= ZONE_NAME_LEN) {
+        zones[index].name[0] = '\0';
+    }
+    zones[index].zone_mode = data_read[ZONE_MODE_START(index)] - '0';
+    if (zones[index].zone_mode && zones[index].zone_mode >= ZONE_MODE_MAX) {
+        zones[index].zone_mode = ZONE_MODE_SECURITY;
+    }
+    zones[index].normal_state = (data_read[ZONE_NORMAL_STATE_START(index)] == '1') ? 1 : 0;
+    zones[index].semi_active_policy = (data_read[SEMI_ACTIVE_POLICY_START(index)] == '1') ? 1 : 0;
+    APP_DEBUG("zones[%u].name: %s\r\n", index, zones[index].name);
+    APP_DEBUG("zones[%u].zone_mode: %u\r\n", index, zones[index].zone_mode);
+    APP_DEBUG("zones[%u].normal_state: %u\r\n", index, zones[index].normal_state);
+    APP_DEBUG("zones[%u].semi_active_policy: %u\r\n", index, zones[index].semi_active_policy);
+}
+
+/**
+ * @brief Load global system alarm status from the end of the configuration buffer.
+ *
+ * Reads alarm status byte located at offset `ZONE_COUNT * ZONE_RECORD_SIZE`,
+ * converts ASCII digit to @ref AlarmStatus enum, and logs result.
+ *
+ * @param[in] data_read Pointer to raw configuration buffer (UFS format).
+ */
+static void load_system_alarm_status(const char* data_read) {
+    int alarm_offset = ZONE_COUNT * ZONE_RECORD_SIZE;
+    char alarm_char = data_read[alarm_offset];
+    system_alarm_status = (AlarmStatus)(alarm_char - '0');
+    APP_DEBUG("system_alarm_status: %u\r\n", system_alarm_status);
+}
+
+/**
+ * @brief Load all zone configurations and system alarm status.
+ *
+ * Iterates through all zones and calls @ref load_zone for each.
+ * Finally, loads system-wide alarm status via @ref load_system_alarm_status.
+ *
+ * @param[in] data_read Pointer to raw configuration buffer (UFS format), or NULL.
+ */
+static void load_zones_config(const char* data_read) {
+    APP_DEBUG_TRACE;
+    if (data_read == NULL) return;
+    for (u8 i = 0; i < ZONE_COUNT; i++) {
+        load_zone(data_read, i);
+    }
+    load_system_alarm_status(data_read);
+}
+
+// =============================================================================
+// PUBLIC CONFIGURATION LOADING FUNCTIONS
+// =============================================================================
+
+/**
+ * @brief Parse configuration buffer into internal structures.
+ *
+ * Supports both main and zone configs. Falls back to hard-coded defaults if needed.
+ *
+ * @param[in] config_buffer Pointer to raw config buffer (UFS), or NULL.
+ * @param[in] type          Configuration type: @ref CONFIG_MAIN or @ref CONFIG_ZONE.
+ * @param[in] is_default    If true, config_buffer is ignored and defaults are applied.
+ */
+static void load_config_from_buffer(const char* config_buffer,
+                                    ConfigType type,
+                                    bool is_default)
+{
+    if (is_default) {
+        APP_DEBUG("\r\n[CONFIG] Applying hard-coded default configuration.\r\n");
+    } else {
+        APP_DEBUG("\r\n[CONFIG] Parsing configuration from buffer:\r\n[%s]\r\n",
+                  config_buffer ? config_buffer : "<NULL>");
+    }
+    if (type == CONFIG_MAIN) {
+        // Reset main config structures
+        Ql_memset(&phone, 0, sizeof(phone));
+        Ql_memset(&device_config, 0, sizeof(device_config));
+        // Load sub-sections
+        load_owner_phones(config_buffer);
+        load_users_phones(config_buffer);
+        load_global_config(config_buffer);
+    } else if (type == CONFIG_ZONE) {
+        // Reset zone config
+        Ql_memset(&zones, 0, sizeof(zones));
+        // Load zone-specific data
+        load_zones_config(config_buffer);
+    }
+    APP_DEBUG("[CONFIG] Loading completed.\r\n");
+}
+
+/**
+ * @brief Load configuration generically from UFS or fallback to defaults.
+ *
+ * Checks file existence. If missing, saves and loads default config.
+ * If present, loads and parses from UFS.
+ *
+ * @param[in] persistent_file Path to the persistent config file (e.g., "/main.cfg").
+ * @param[in] default_cfg     Hard-coded default config string (UFS format).
+ * @param[in] type            Configuration type (@ref CONFIG_MAIN or @ref CONFIG_ZONE).
+ */
+void load_config_generic(const char* persistent_file,
+                         const char* default_cfg,
+                         ConfigType type)
+{
+    APP_DEBUG_TRACE;
+    APP_DEBUG("\r\n[CONFIG] Loading config from file: %s\r\n", persistent_file);
+    char buffer_temp[MAIN_CONFIG_END] = {0};
+    s32 ret = Ql_FS_Check(persistent_file);
+    if (ret != QL_RET_OK) {
+        APP_DEBUG("[CONFIG] File not found. Creating with default values.\r\n");
+        if (save_array_to_ufs(persistent_file, default_cfg, Ql_strlen(default_cfg))) {
+            APP_DEBUG("[CONFIG] Default config saved to UFS successfully.\r\n");
+            load_config_from_buffer(default_cfg, type, true);
+        } else {
+            APP_DEBUG("[CONFIG] Failed to save default config to UFS!\r\n");
+            load_config_from_buffer(NULL, type, true); // fallback: hard-coded defaults
+        }
+    } else {
+        APP_DEBUG("[CONFIG] File exists. Loading from UFS...\r\n");
+        load_array_from_ufs(persistent_file, buffer_temp, sizeof(buffer_temp));
+        load_config_from_buffer(buffer_temp, type, false);
+    }
+}
+
+/**
+ * @brief Generate and load main configuration (phones, server, etc.).
+ *
+ * Constructs a default configuration string in fixed-width UFS format,
+ * then calls @ref load_config_generic to persist/load it.
+ *
+ * @param[in] persistent_file Path to main config file (e.g., "/main.cfg").
+ */
+void load_main_config(const char* persistent_file) {
+    // Mapping: Phone[i].Number,Phone[i].Password,Phone[i].Enable,...
+    // ...Second_Password,AlarmBatEn,Device_Phone,Android_Ver,IMEI,IP,PORT
+    char default_cfg[MAIN_CONFIG_END];
+    memset(default_cfg, 0, sizeof(default_cfg));
+    // Default phone data for 4 entries
+    const char* phone_numbers[4] = {
+        "09379315072",
+        "09158052858",
+        "",
+        ""
+    };
+    const char* phone_passwords[4] = {
+        "1234",
+        "",
+        "",
+        ""
+    };
+    int phone_enable[4] = {1, 0, 0, 0};
+    // Global defaults
+    const char* second_password = "12345";
+    int alarm_bat_en = 1;
+    const char* device_phone = "";
+    const char* android_ver = "0";
+    const char* imei = "";
+    const char* ip = "www.sayehgps.ir";
+    const char* port = "13421";
+    char* p = default_cfg;
+    // Build phone records (fixed-width fields)
+    for (int i = 0; i < 4; i++) {
+        // Phone number (fixed width)
+        memset(p, ' ', PHONE_NUMBER_LEN);
+        int copy_len = strlen(phone_numbers[i]);
+        if (copy_len > PHONE_NUMBER_LEN) copy_len = PHONE_NUMBER_LEN;
+        memcpy(p, phone_numbers[i], copy_len);
+        p += PHONE_NUMBER_LEN;
+        *p++ = ',';
+        // Password (fixed width)
+        memset(p, ' ', PHONE_PASSWORD_LEN);
+        copy_len = strlen(phone_passwords[i]);
+        if (copy_len > PHONE_PASSWORD_LEN) copy_len = PHONE_PASSWORD_LEN;
+        memcpy(p, phone_passwords[i], copy_len);
+        p += PHONE_PASSWORD_LEN;
+        *p++ = ',';
+        // Enable flag
+        *p++ = '0' + phone_enable[i];
+        *p++ = ',';
+    }
+    // Remaining global fields
+    // Second_Password
+    memset(p, ' ', MAX_VALID_PASSWORD);
+    int copy_len = strlen(second_password);
+    if (copy_len > MAX_VALID_PASSWORD) copy_len = MAX_VALID_PASSWORD;
+    memcpy(p, second_password, copy_len);
+    p += MAX_VALID_PASSWORD;
+    *p++ = ',';
+    // AlarmBatEn
+    *p++ = '0' + alarm_bat_en;
+    *p++ = ',';
+    // Device_Phone
+    memset(p, ' ', PHONE_NUMBER_LEN);
+    copy_len = strlen(device_phone);
+    if (copy_len > PHONE_NUMBER_LEN) copy_len = PHONE_NUMBER_LEN;
+    memcpy(p, device_phone, copy_len);
+    p += PHONE_NUMBER_LEN;
+    *p++ = ',';
+    // Android_Ver (fixed 8 chars)
+    memset(p, ' ', ANDROID_VER_LEN);
+    copy_len = strlen(android_ver);
+    if (copy_len > ANDROID_VER_LEN) copy_len = ANDROID_VER_LEN;
+    memcpy(p, android_ver, copy_len);
+    p += ANDROID_VER_LEN;
+    *p++ = ',';
+    // IMEI (16 chars max)
+    memset(p, ' ', IMEI_LEN);
+    copy_len = strlen(imei);
+    if (copy_len > IMEI_LEN) copy_len = IMEI_LEN;
+    memcpy(p, imei, copy_len);
+    p += IMEI_LEN;
+    *p++ = ',';
+    // IP/Domain (32 chars)
+    memset(p, ' ', IP_LEN);
+    copy_len = strlen(ip);
+    if (copy_len > IP_LEN) copy_len = IP_LEN;
+    memcpy(p, ip, copy_len);
+    p += IP_LEN;
+    *p++ = ',';
+    // PORT (8 chars)
+    memset(p, ' ', PORT_LEN);
+    copy_len = strlen(port);
+    if (copy_len > PORT_LEN) copy_len = PORT_LEN;
+    memcpy(p, port, copy_len);
+    p += PORT_LEN;
+    *p++ = ',';
+    // Final load
+    load_config_generic(persistent_file, default_cfg, CONFIG_MAIN);
+}
+
+/**
+ * @brief Generate and load zone configuration.
+ *
+ * Constructs default zone config string in fixed-width format,
+ * then invokes @ref load_config_generic for persistence.
+ *
+ * @param[in] persistent_file Path to zone config file (e.g., "/zone.cfg").
+ */
+void load_zone_config(const char* persistent_file) {
+    // Mapping: zones[i].name,zones[i].zone_mode,zones[i].normal_state,zones[i].semi_active_policy
+    char default_cfg[ZONE_CONFIG_END];
+    memset(default_cfg, 0, sizeof(default_cfg));
+    const char* zone_names[ZONE_COUNT] = {
+        "زون یک",
+        "زون دو"
+    };
+    int zone_modes[ZONE_COUNT]    = {1, 0};
+    int zone_states[ZONE_COUNT]   = {0, 1};
+    int zone_policies[ZONE_COUNT] = {0, 1};
+    char* p = default_cfg;
+    for (int i = 0; i < ZONE_COUNT; i++) {
+        // Zone name (fixed 100 chars, space-padded)
+        memset(p, ' ', ZONE_NAME_LEN);
+        int copy_len = strlen(zone_names[i]);
+        if (copy_len > ZONE_NAME_LEN) copy_len = ZONE_NAME_LEN;
+        memcpy(p, zone_names[i], copy_len);
+        p += ZONE_NAME_LEN;
+        // mode
+        *p++ = ',';
+        *p++ = '0' + zone_modes[i];
+        // normal_state
+        *p++ = ',';
+        *p++ = '0' + zone_states[i];
+        // semi_active_policy
+        *p++ = ',';
+        *p++ = '0' + zone_policies[i];
+        // Record delimiter
+        *p++ = ',';
+    }
+    *p++ = '0' + ALARM_STATUS_OPEN;
+    *p++ = ',';
+    load_config_generic(persistent_file, default_cfg, CONFIG_ZONE);
+}
+
+/**
+ * @brief Load full device configuration (main + zone).
+ *
+ * Invokes @ref load_main_config and @ref load_zone_config sequentially.
+ */
+void load_device_config(void) {
+    load_main_config(MAIN_CONFIG_FILE);
+    load_zone_config(ZONE_CONFIG_FILE);
+}
+
+// =============================================================================
+// CONFIGURATION FILE I/O FUNCTIONS
 // =============================================================================
 
 /**
@@ -1085,13 +1044,11 @@ static bool save_config_internal(
     bool load_from_file
 ) {
     if (!config_buffer || !persistent_file || !setter_func) return false;
-
     if (load_from_file) {
         if (!load_config_from_ufs(persistent_file, config_buffer, buffer_size)) {
             return false;
         }
     }
-
     if (setter_func(config_buffer, user_data)) {
         if (save_array_to_ufs(persistent_file, config_buffer, buffer_size)) {
             APP_DEBUG("Config saved successfully!\r\n");
@@ -1113,6 +1070,7 @@ static bool save_config_internal(
  *
  * @param[in,out] buffer          Raw config buffer (must be pre-loaded).
  * @param[in]     persistent_file Target file path.
+ * @param[in]     bufer_size      Size of config buffer.
  * @param[in]     setter_func     Field updater function.
  * @param[in]     user_data       Passed to @p setter_func.
  * @return Result of @ref save_config_internal with load_from_file = false.
@@ -1127,6 +1085,7 @@ bool save_selected_config_from_string(char* buffer, const char* persistent_file,
  * Safe for single-field updates (e.g., changing IMEI only).
  *
  * @param[in] persistent_file Path to config file.
+ * @param[in] bufer_size      Buffer size for temporary config load.
  * @param[in] setter_func     Field updater function.
  * @param[in] user_data       Passed to @p setter_func.
  * @return Result of @ref save_config_internal with load_from_file = true.
@@ -1146,11 +1105,9 @@ bool save_selected_config_from_file(const char* persistent_file, const u32 bufer
  */
 void save_main_config(char* persistent_file) {
     char buffer_temp[MAIN_CONFIG_END];
-
     if (!load_config_from_ufs(persistent_file, buffer_temp, MAIN_CONFIG_END)) {
         return;
     }
-
     save_selected_config_from_string(buffer_temp, persistent_file, MAIN_CONFIG_END, update_all_phone_numbers, NULL);
     save_selected_config_from_string(buffer_temp, persistent_file, MAIN_CONFIG_END, update_all_phone_passwords, NULL);
     save_selected_config_from_string(buffer_temp, persistent_file, MAIN_CONFIG_END, update_all_phone_enables, NULL);
@@ -1161,7 +1118,6 @@ void save_main_config(char* persistent_file) {
     save_selected_config_from_string(buffer_temp, persistent_file, MAIN_CONFIG_END, update_imei, NULL);
     save_selected_config_from_string(buffer_temp, persistent_file, MAIN_CONFIG_END, update_ip, NULL);
     save_selected_config_from_string(buffer_temp, persistent_file, MAIN_CONFIG_END, update_port, NULL);
-
     APP_DEBUG("\r\n Buffer = %s\r\n", buffer_temp);
 }
 
@@ -1174,22 +1130,20 @@ void save_main_config(char* persistent_file) {
  */
 void save_zone_config(char* persistent_file) {
     char buffer_temp[ZONE_CONFIG_END];
-
     if (!load_config_from_ufs(persistent_file, buffer_temp, ZONE_CONFIG_END)) {
         return;
     }
-
     save_selected_config_from_string(buffer_temp, persistent_file, ZONE_CONFIG_END, update_all_zone_names, NULL);
     save_selected_config_from_string(buffer_temp, persistent_file, ZONE_CONFIG_END, update_all_zone_mode, NULL);
     save_selected_config_from_string(buffer_temp, persistent_file, ZONE_CONFIG_END, update_all_zone_normal_state, NULL);
     save_selected_config_from_string(buffer_temp, persistent_file, ZONE_CONFIG_END, update_all_zone_semi_active_policy, NULL);
     save_selected_config_from_string(buffer_temp, persistent_file, ZONE_CONFIG_END, update_AlarmStatus, NULL);
-
     APP_DEBUG("\r\n Buffer = %s\r\n", buffer_temp);
 }
 
-
-
+// =============================================================================
+// UTILITY FUNCTIONS
+// =============================================================================
 
 /**
  * @brief Retrieves IMEI from modem via RIL and saves it to persistent config if valid.
@@ -1211,39 +1165,31 @@ bool get_imei(void) {
     char clean_imei[16] = {0};            ///< Parsed IMEI (15 digits + null terminator)
     s32 ret = RIL_AT_FAILED;              ///< Return code from RIL_GetIMEI(); symbolic (may be undefined in some SDKs)
     u8 retry = 0;                          ///< Retry counter
-
     APP_DEBUG("Fetching IMEI (max %u retries)...\r\n", IMEI_MAX_RETRY);
-
     // 🔁 Retry loop: attempt up to IMEI_MAX_RETRY times
     while (retry < IMEI_MAX_RETRY) {
         retry++;
-
         ret = RIL_GetIMEI(imei_buf);  // ← Fetch raw IMEI via RIL
-
         // Check for success: RIL_AT_SUCCESS and non-empty response
         if (ret == RIL_AT_SUCCESS && Ql_strlen(imei_buf) > 0) {
             APP_DEBUG("Raw IMEI [%u]: '%s'\r\n", retry, imei_buf);
             break;
         }
-
         APP_DEBUG("RIL_GetIMEI failed (ret=%d), retry %u/%u...\r\n", ret, retry, IMEI_MAX_RETRY);
         if (retry < IMEI_MAX_RETRY) {
             Ql_Sleep(IMEI_RETRY_DELAY_MS);  // Blocking delay — acceptable in task context
         }
     }
-
     // ✖ Exit early if IMEI could not be obtained after all retries
     if (ret != RIL_AT_SUCCESS) {
         APP_DEBUG("Failed to get IMEI after %u retries.\r\n", IMEI_MAX_RETRY);
         return false;
     }
-
     // 🧹 Sanitize raw response: skip leading control chars (\r, \n, space)
     char* start = imei_buf;
     while (*start && (*start == '\r' || *start == '\n' || *start == ' ')) {
         start++;
     }
-
     // 🧹 Skip common AT prefixes: "+CGSN:" (with/without space) or "OK"
     if (Ql_strncmp(start, "+CGSN:", 6) == 0 || Ql_strncmp(start, "+CGSN: ", 7) == 0) {
         // Advance past colon (if found), otherwise skip fixed 7 chars
@@ -1256,7 +1202,6 @@ bool get_imei(void) {
     while (*start && (*start == ' ' || *start == '\r' || *start == '\n')) {
         start++;
     }
-
     // 🔢 Extract only numeric characters (0–9), up to 15 digits
     u32 j = 0;
     for (u32 i = 0; start[i] && j < 15; i++) {
@@ -1264,17 +1209,14 @@ bool get_imei(void) {
             clean_imei[j++] = start[i];
         }
     }
-
     // ✅ Validate strict 15-digit IMEI-15 format
     if (j != 15) {
         APP_DEBUG("Invalid IMEI length (%u digits)\r\n", j);
         return false;
     }
-
     // 💾 Persist to UFS only if new IMEI differs from current one (wear-leveling friendly)
     if (Ql_strcmp(device_config.imei, clean_imei) != 0) {
         Ql_strcpy(device_config.imei, clean_imei);  // Update in-memory config
-
         // Save via config layer (uses update_imei setter internally)
         if (!save_selected_config_from_file(MAIN_CONFIG_FILE, MAIN_CONFIG_END, update_imei, NULL)) {
             APP_DEBUG("Failed to save IMEI to UFS\r\n");
@@ -1284,6 +1226,5 @@ bool get_imei(void) {
     } else {
         APP_DEBUG("IMEI unchanged: %s\r\n", device_config.imei);
     }
-
     return true;
 }

@@ -1,59 +1,89 @@
 /**
- * @file device_config.h
+ * @file device_load_config.h
  * @brief Persistent device configuration management (loaded from/saved to UFS).
  *
  * Handles parsing and storage of all device settings including:
  * - Authorized phones
- * - Security passwords
+ * - Security passwords (primary & secondary)
  * - Network settings (IP, PORT, IMEI)
- * - Remote control names and commands
- * - Security zones
- * - Accessories configuration
- * - SIM and SMS settings
+ * - Zone configuration (names, modes, states)
+ * - System-wide alarm status
+ *
+ * Configurations are stored in fixed-width, delimiter-separated format in UFS files.
+ * Supports runtime mutation and atomic save/load via buffer-based I/O.
  */
 
 #ifndef DEVICE_LOAD_CONFIG_H
 #define DEVICE_LOAD_CONFIG_H
 
 #include "ql_type.h"
+#include "ril.h"        // For Enum_PinName (used in ZoneInfo)
 #include <stdbool.h>
 
 /* =============================================================================
  *  PHONE CONFIGURATION CONSTANTS
  * ============================================================================*/
 
-// Maximum number of authorized phones supported
+/// Maximum number of authorized phones supported
 #define MAX_AUTHORIZED_PHONES       4
 
-// Enable flag and field delimiter length
+/// Length of enable flag field (1 char: '0' or '1')
 #define PHONE_ENABLE_LEN            1
-#define FIELD_DELIM_LEN             1   // delimiter character (',')
 
-// Total size of one phone record in raw buffer (including delimiters)
+/// Length of field delimiter (single comma ',')
+#define FIELD_DELIM_LEN             1
+
+/// Total size of one phone record in raw buffer (including delimiters)
 #define PHONE_RECORD_SIZE           (PHONE_NUMBER_LEN + PHONE_PASSWORD_LEN + PHONE_ENABLE_LEN + (3 * FIELD_DELIM_LEN))
 
-// Start offsets for phone fields (for user index i)
+/// Start offset of phone number field for index `i`
 #define PHONE_NUMBER_START(i)       ((i) * PHONE_RECORD_SIZE)
-#define PHONE_PASSWORD_START(i)     (PHONE_NUMBER_START(i) 	 + MAX_VALID_PHONE + FIELD_DELIM_LEN)
-#define PHONE_ENABLE_START(i)       (PHONE_PASSWORD_START(i) + MAX_VALID_PASSWORD + FIELD_DELIM_LEN)
 
+/// Start offset of phone password field for index `i`
+#define PHONE_PASSWORD_START(i)     (PHONE_NUMBER_START(i) + PHONE_NUMBER_LEN + FIELD_DELIM_LEN)
 
-// Total number of configurable zones
-#define ZONE_COUNT					2
+/// Start offset of phone enable flag for index `i`
+#define PHONE_ENABLE_START(i)       (PHONE_PASSWORD_START(i) + PHONE_PASSWORD_LEN + FIELD_DELIM_LEN)
 
-// Maximum length for zone name (including null terminator)
-// Supports long Persian/UTF-8 names
-#define ZONE_NAME_LEN				100
-#define ZONE_MODE_LEN				1
-#define ZONE_NORMAL_STATE_LEN		1
-#define ZONE_SEMI_ACTIVE_POLICY_LEN	1
+/* =============================================================================
+ *  ZONE CONFIGURATION CONSTANTS
+ * ============================================================================*/
 
-#define ZONE_RECORD_SIZE           (ZONE_NAME_LEN + ZONE_MODE_LEN + ZONE_NORMAL_STATE_LEN + ZONE_SEMI_ACTIVE_POLICY_LEN + (4 * FIELD_DELIM_LEN))
+/// Total number of configurable security zones
+#define ZONE_COUNT                  2
 
-#define ZONE_NAME_START(i)			((i) * ZONE_RECORD_SIZE)
-#define ZONE_MODE_START(i)     		(ZONE_NAME_START(i) + ZONE_NAME_LEN + FIELD_DELIM_LEN)
-#define ZONE_NORMAL_STATE_START(i)	(ZONE_MODE_START(i) + ZONE_NORMAL_STATE_LEN + FIELD_DELIM_LEN)
-#define SEMI_ACTIVE_POLICY_START(i)	(ZONE_NORMAL_STATE_START(i) + ZONE_NORMAL_STATE_LEN + FIELD_DELIM_LEN)
+/// Maximum length for zone name (including null terminator)
+/// Supports long Persian/UTF-8 names
+#define ZONE_NAME_LEN               100
+
+/// Length of zone mode field (1 digit char)
+#define ZONE_MODE_LEN               1
+
+/// Length of normal state field (1 digit char)
+#define ZONE_NORMAL_STATE_LEN       1
+
+/// Length of semi-active policy field (1 digit char)
+#define ZONE_SEMI_ACTIVE_POLICY_LEN 1
+
+/// Total size of one zone record in raw buffer (including delimiters)
+#define ZONE_RECORD_SIZE            (ZONE_NAME_LEN + ZONE_MODE_LEN + ZONE_NORMAL_STATE_LEN + \
+                                     ZONE_SEMI_ACTIVE_POLICY_LEN + (4 * FIELD_DELIM_LEN))
+
+/// Start offset of zone name field for index `i`
+#define ZONE_NAME_START(i)          ((i) * ZONE_RECORD_SIZE)
+
+/// Start offset of zone mode field for index `i`
+#define ZONE_MODE_START(i)          (ZONE_NAME_START(i) + ZONE_NAME_LEN + FIELD_DELIM_LEN)
+
+/// Start offset of normal state field for index `i`
+#define ZONE_NORMAL_STATE_START(i)  (ZONE_MODE_START(i) + ZONE_MODE_LEN + FIELD_DELIM_LEN)
+
+/// Start offset of semi-active policy field for index `i`
+#define SEMI_ACTIVE_POLICY_START(i) (ZONE_NORMAL_STATE_START(i) + ZONE_NORMAL_STATE_LEN + FIELD_DELIM_LEN)
+
+/* =============================================================================
+ *  ENUMERATIONS
+ * ============================================================================*/
 
 /**
  * @brief Zone operating mode (behavior type)
@@ -69,7 +99,7 @@ typedef enum {
     ZONE_MODE_24H,              ///< 24-Hour: always active, regardless of arm/disarm state
     ZONE_MODE_FIRE,             ///< Fire: high-priority, immediate alarm, latching behavior
     ZONE_MODE_EMERGENCY,        ///< Emergency (Panic/Medical): highest priority, no entry/exit delay
-    ZONE_MODE_MAX
+    ZONE_MODE_MAX               ///< Sentinel value (invalid)
 } ZoneMode;
 
 /**
@@ -95,13 +125,78 @@ typedef enum {
     ZONE_ALLOW_IN_SEMI_ACTIVE = 1   ///< Zone remains active in semi-active mode
 } ZoneSemiActivePolicy;
 
+/**
+ * @brief Global system alarm status
+ *
+ * Represents the overall security state of the device.
+ */
 typedef enum {
     ALARM_STATUS_OPEN = 0,       ///< Disarmed
-    ALARM_STATUS_LOCKED,         ///< Armed
-    ALARM_STATUS_PARTIAL,        ///< Partially armed
-    ALARM_STATUS_MAX
+    ALARM_STATUS_LOCKED,         ///< Fully armed
+    ALARM_STATUS_PARTIAL,        ///< Partially armed (e.g., Stay mode)
+    ALARM_STATUS_MAX             ///< Sentinel value (invalid)
 } AlarmStatus;
 
+/**
+ * @brief Phone enable status enumeration
+ */
+typedef enum {
+    PHONE_DISABLED = 0,  ///< Phone is inactive (ignored)
+    PHONE_ENABLED  = 1   ///< Phone is active (can control system)
+} phone_status_t;
+
+/* =============================================================================
+ *  FIELD LENGTH & VALIDATION CONSTANTS
+ * ============================================================================*/
+
+// Phone number: 11 digits max + null term
+#define PHONE_NUMBER_LEN            12
+#define MIN_VALID_PHONE             8   ///< exclusive lower bound (e.g., 9-digit numbers allowed)
+#define MAX_VALID_PHONE             12  ///< exclusive upper bound
+
+// Passwords: max 14 chars + null term
+#define PHONE_PASSWORD_LEN          15
+#define SECOND_PASSWORD_LEN         15
+#define MIN_VALID_PASSWORD          4   ///< inclusive lower bound (e.g., "1234" valid)
+#define MAX_VALID_PASSWORD          15  ///< exclusive upper bound
+
+// Global config fields
+#define ALARM_BAT_EN_LEN            1
+#define DEVICE_PHONE_LEN            12
+#define ANDROID_VER_LEN             8
+#define IMEI_LEN                    16
+#define IP_LEN                      32
+#define PORT_LEN                    10
+
+// Validation bounds
+#define MIN_VALID_ANDROID           1   ///< exclusive (empty not allowed)
+#define MAX_VALID_ANDROID           8   ///< exclusive
+#define MIN_VALID_IMEI              14  ///< inclusive (15-digit IMEI)
+#define MAX_VALID_IMEI              16  ///< exclusive
+#define MIN_VALID_IP                5   ///< inclusive (e.g., "a.co")
+#define MAX_VALID_IP                32  ///< exclusive
+#define MIN_VALID_PORT              2   ///< inclusive (e.g., "80")
+#define MAX_VALID_PORT              10  ///< exclusive
+
+// Zone name validation
+#define MIN_VALID_ZONE_NAME         1   ///< inclusive (non-empty)
+
+// Status flags
+#define ACTIVE                      1
+#define DEACTIVE                    0
+
+/* =============================================================================
+ *  STRUCTURES
+ * ============================================================================*/
+
+/**
+ * @brief Structure for a single authorized phone entry
+ */
+typedef struct {
+    char enable;                        ///< Enable status: @ref ACTIVE (1) or @ref DEACTIVE (0)
+    char number[PHONE_NUMBER_LEN];      ///< Phone number (null-terminated, max 11 digits)
+    char password[PHONE_PASSWORD_LEN];  ///< Primary password (null-terminated, max 14 chars)
+} authorized_phone_t;
 
 /**
  * @brief Zone configuration structure
@@ -111,170 +206,129 @@ typedef enum {
  */
 typedef struct {
     Enum_PinName pin;                         ///< GPIO pin connected to the sensor
-    char name[ZONE_NAME_LEN];             ///< Zone name (mutable at runtime, e.g., via SMS/config)
-    ZoneMode zone_mode;                       ///< Operating mode (e.g., SECURITY, FIRE)
-    ZoneNormalState normal_state;             ///< Expected resting state (NO/NC)
+    char name[ZONE_NAME_LEN];                 ///< Zone name (mutable at runtime, e.g., via SMS/config)
+    ZoneMode zone_mode;                       ///< Operating mode (e.g., @ref ZONE_MODE_SECURITY)
+    ZoneNormalState normal_state;             ///< Expected resting state (@ref ZONE_NORMALLY_OPEN / @ref ZONE_NORMALLY_CLOSED)
     ZoneSemiActivePolicy semi_active_policy;  ///< Behavior in semi-armed state
 } ZoneInfo;
 
-// --- External declarations ---
-
-extern ZoneInfo zones[];
-
-extern AlarmStatus system_alarm_status;
-
-/* =============================================================================
- *  GLOBAL DEVICE CONFIGURATION OFFSETS
- * ============================================================================*/
-
-// Field lengths (including null terminator)
-#define PHONE_NUMBER_LEN            12
-#define PHONE_PASSWORD_LEN          15
-#define SECOND_PASSWORD_LEN         15
-#define ALARM_BAT_EN_LEN            1
-#define DEVICE_PHONE_LEN            12
-#define ANDROID_VER_LEN             8
-#define IMEI_LEN                    16
-#define IP_LEN                      32
-#define PORT_LEN                    10
-
-// Start offsets (computed sequentially after phone records)
-#define SECOND_PASSWORD_START       (PHONE_NUMBER_START(MAX_AUTHORIZED_PHONES))
-#define ALARM_BAT_EN_START          (SECOND_PASSWORD_START + SECOND_PASSWORD_LEN + FIELD_DELIM_LEN)
-#define DEVICE_PHONE_START          (ALARM_BAT_EN_START + ALARM_BAT_EN_LEN + FIELD_DELIM_LEN)
-#define ANDROID_VER_START           (DEVICE_PHONE_START + DEVICE_PHONE_LEN + FIELD_DELIM_LEN)
-#define IMEI_START                  (ANDROID_VER_START + ANDROID_VER_LEN + FIELD_DELIM_LEN)
-#define IP_START                    (IMEI_START + IMEI_LEN + FIELD_DELIM_LEN)
-#define PORT_START                  (IP_START + IP_LEN + FIELD_DELIM_LEN)
-
-#define END_GARD_LEN				16
-#define MAIN_CONFIG_END 			(PORT_START + PORT_LEN + END_GARD_LEN)
-
-#define ALARM_STATUS_LEN			1
-#define ALARM_STATUS				(ZONE_NAME_START(ZONE_COUNT))
-#define ZONE_CONFIG_END 			(ALARM_STATUS + ALARM_STATUS_LEN + END_GARD_LEN)
-
-
-// Phone number field length (11 digits + null terminator)
-#define MIN_VALID_PHONE             8   // exclusive lower bound
-#define MAX_VALID_PHONE             12  // exclusive upper bound
-
-// Password field length (14 chars + null terminator)
-#define MIN_VALID_PASSWORD          4   // inclusive lower bound
-#define MAX_VALID_PASSWORD          15  // exclusive upper bound
-
-// Android field length (7 chars + null terminator)
-#define MIN_VALID_ANDROID			1	// exclusive lower bound
-#define MAX_VALID_ANDROID			8	// exclusive upper bound
-
-// IMEI field length (15 chars + null terminator)
-#define MIN_VALID_IMEI          	14  // inclusive lower bound
-#define MAX_VALID_IMEI          	16  // exclusive upper bound
-
-// IP field length (31 chars + null terminator)
-#define MIN_VALID_IP          		5  	// inclusive lower bound
-#define MAX_VALID_IP          		32  // exclusive upper bound
-
-// PORT field length (9 chars + null terminator)
-#define MIN_VALID_PORT      		2  	// inclusive lower bound
-#define MAX_VALID_PORT         		10  // exclusive upper bound
-
-#define MIN_VALID_ZONE_NAME			1
-
-/* =============================================================================
- *  MISCELLANEOUS CONSTANTS
- * ============================================================================*/
-
-#define ACTIVE                      1
-#define DEACTIVE                    0
-
-/* =============================================================================
- *  DATA STRUCTURES
- * ============================================================================*/
-
-/**
- * @brief Enum for phone enable status
- */
-typedef enum {
-    PHONE_DISABLED = 0,
-    PHONE_ENABLED  = 1
-} phone_status_t;
-
-/**
- * @brief Structure for a single authorized phone entry
- */
-typedef struct {
-    char enable;                        ///< Enable status: ACTIVE (1) or DEACTIVE (0)
-    char number[PHONE_NUMBER_LEN];      ///< Phone number (max 11 digits + null terminator)
-    char password[PHONE_PASSWORD_LEN];  ///< Primary password (max 14 chars + null terminator)
-} authorized_phone_t;
-
-extern authorized_phone_t phone[MAX_AUTHORIZED_PHONES];
 /**
  * @brief Global device configuration singleton
  */
 typedef struct {
-    char second_password[SECOND_PASSWORD_LEN];  ///< Secondary security password
-    char alarm_bat_en;                          ///< Battery alarm enable (0/1)
-    char device_phone[DEVICE_PHONE_LEN];        ///< Device phone number (if different)
-    char android_ver[ANDROID_VER_LEN];          ///< Android version string
-    char imei[IMEI_LEN];                        ///< IMEI (15 digits + null)
-    char ip[IP_LEN];                            ///< Server IP address
-    char port[PORT_LEN];                        ///< Server port (as string)
+    char second_password[SECOND_PASSWORD_LEN];  ///< Secondary security password (ASCII)
+    char alarm_bat_en;                          ///< Battery alarm enable: 0/1
+    char device_phone[DEVICE_PHONE_LEN];        ///< Device phone number (if different from auth phones)
+    char android_ver[ANDROID_VER_LEN];          ///< Android version string (e.g., "1.2.3")
+    char imei[IMEI_LEN];                        ///< IMEI (15-digit, null-terminated)
+    char ip[IP_LEN];                            ///< Server IP address or domain (null-terminated)
+    char port[PORT_LEN];                        ///< Server port (as string, null-terminated)
 } device_config_t;
 
 /* =============================================================================
- *  EXTERNAL DECLARATIONS & FUNCTION PROTOTYPES
+ *  GLOBAL CONFIGURATION OFFSETS (AFTER PHONE RECORDS)
  * ============================================================================*/
 
-extern authorized_phone_t phone[MAX_AUTHORIZED_PHONES];
-extern device_config_t device_config;
-extern char second_password[SECOND_PASSWORD_LEN];
-extern char second_password_unicode[SECOND_PASSWORD_LEN * 4];
+/// Start offset of secondary password field
+#define SECOND_PASSWORD_START       (PHONE_NUMBER_START(MAX_AUTHORIZED_PHONES))
 
-// Define function pointer type for config updaters
+/// Start offset of battery alarm enable flag
+#define ALARM_BAT_EN_START          (SECOND_PASSWORD_START + SECOND_PASSWORD_LEN + FIELD_DELIM_LEN)
+
+/// Start offset of device phone field
+#define DEVICE_PHONE_START          (ALARM_BAT_EN_START + ALARM_BAT_EN_LEN + FIELD_DELIM_LEN)
+
+/// Start offset of Android version field
+#define ANDROID_VER_START           (DEVICE_PHONE_START + DEVICE_PHONE_LEN + FIELD_DELIM_LEN)
+
+/// Start offset of IMEI field
+#define IMEI_START                  (ANDROID_VER_START + ANDROID_VER_LEN + FIELD_DELIM_LEN)
+
+/// Start offset of server IP field
+#define IP_START                    (IMEI_START + IMEI_LEN + FIELD_DELIM_LEN)
+
+/// Start offset of server port field
+#define PORT_START                  (IP_START + IP_LEN + FIELD_DELIM_LEN)
+
+/// Length of trailing guard region (e.g., padding/checksum)
+#define END_GARD_LEN                16
+
+/// Total expected size of main config buffer (phones + globals + guard)
+#define MAIN_CONFIG_END             (PORT_START + PORT_LEN + END_GARD_LEN)
+
+/// Start offset of system alarm status (placed after all zone records)
+#define ALARM_STATUS                (ZONE_NAME_START(ZONE_COUNT))
+
+/// Total expected size of zone config buffer (zones + alarm status + guard)
+#define ZONE_CONFIG_END             (ALARM_STATUS + 1 + END_GARD_LEN)  // +1 for ALARM_STATUS_LEN
+
+/* =============================================================================
+ *  EXTERNAL VARIABLE DECLARATIONS
+ * ============================================================================*/
+
+extern authorized_phone_t phone[MAX_AUTHORIZED_PHONES];   ///< Global authorized phones array
+extern device_config_t device_config;                      ///< Global device configuration
+extern char second_password[SECOND_PASSWORD_LEN];         ///< Secondary password (ASCII)
+extern char second_password_unicode[SECOND_PASSWORD_LEN * 4]; ///< UTF-16 hex representation
+extern ZoneInfo zones[ZONE_COUNT];                         ///< Zone configuration array
+extern AlarmStatus system_alarm_status;                    ///< Current global alarm status
+
+/* =============================================================================
+ *  FUNCTION TYPE DEFINITIONS
+ * ============================================================================*/
+
+/// Function pointer type for configuration field updaters
 typedef bool (*config_setter_func_t)(char* config_buffer, void* user_data);
 
-bool get_imei(void);
+/* =============================================================================
+ *  FUNCTION PROTOTYPES
+ * ============================================================================*/
+
+/**
+ * @brief Load full device configuration (main + zone) from UFS.
+ *
+ * Invokes @ref load_main_config and @ref load_zone_config.
+ */
+void load_device_config(void);
+
+/**
+ * @brief Load main configuration (phones, passwords, server, etc.) from UFS.
+ *
+ * @param[in] persistent_file Path to main config file (e.g., "/main.cfg").
+ */
+void load_main_config(const char* persistent_file);
+
+/**
+ * @brief Load zone configuration (names, modes, policies) from UFS.
+ *
+ * @param[in] persistent_file Path to zone config file (e.g., "/zone.cfg").
+ */
+void load_zone_config(const char* persistent_file);
 
 /**
  * @brief Load configuration data from UFS file into a pre-allocated buffer.
- * @param persistent_file Path to the configuration file (e.g., "config.txt")
- * @param config_buffer   Pointer to destination buffer (must be at least buffer_size bytes)
- * @param buffer_size     Number of bytes to read (should match file size, e.g., MAIN_CONFIG_END)
- * @return true if loaded successfully, false otherwise
+ *
+ * Zero-initializes buffer, then reads from UFS. Used internally by save/load.
+ *
+ * @param[in]  persistent_file Path to config file.
+ * @param[out] config_buffer   Destination buffer (caller-allocated).
+ * @param[in]  buffer_size     Size of @p config_buffer (e.g., @ref MAIN_CONFIG_END).
+ * @return true on success; false on I/O error or invalid input.
  */
 bool load_config_from_ufs(const char* persistent_file, char* config_buffer, u32 buffer_size);
 
-void load_main_config(const char* persistent_file);
-void load_device_config(void);
-
-
-
 /**
- * @brief Update config buffer and save to UFS file.
- * @param config_buffer     Pointer to config buffer (must be pre-loaded if from file)
- * @param buffer_size       Total size of config buffer (e.g., MAIN_CONFIG_END)
- * @param persistent_file   Path to UFS config file
- * @param setter_func       Function to update a field in the buffer
- * @param user_data         Data passed to setter function
- * @param load_from_file    If true, load buffer from file first
- */
-static bool save_config_internal(
-    char* config_buffer,
-    u32 buffer_size,
-    const char* persistent_file,
-    config_setter_func_t setter_func,
-    void* user_data,
-    bool load_from_file
-);
-
-/**
- * @brief Update a specific field in the config buffer and save it back to UFS.
- * @param buffer            Config buffer containing data to update
- * @param persistent_file   Path to UFS config file
- * @param setter_func       Function to update a field in the buffer
- * @param user_data         Data passed to setter function
+ * @brief Save selected config field using in-memory buffer.
+ *
+ * Does **not** reload from file — assumes buffer is up-to-date.
+ * Used for bulk updates after loading once.
+ *
+ * @param[in,out] buffer          Config buffer (pre-loaded).
+ * @param[in]     persistent_file UFS file path (e.g., "/main.cfg").
+ * @param[in]     bufer_size      Size of @p buffer (e.g., @ref MAIN_CONFIG_END).
+ * @param[in]     setter_func     Field updater (e.g., @ref update_imei).
+ * @param[in]     user_data       Data passed to @p setter_func.
+ * @return true on success; false if setter or I/O fails.
  */
 bool save_selected_config_from_string(
     char* buffer,
@@ -285,10 +339,15 @@ bool save_selected_config_from_string(
 );
 
 /**
- * @brief Load config from UFS, update a specific field, and save back to UFS.
- * @param persistent_file   Path to UFS config file
- * @param setter_func       Function to update a field in the buffer
- * @param user_data         Data passed to setter function
+ * @brief Load config from UFS, update one field, and save back atomically.
+ *
+ * Safe for single-field updates (e.g., IMEI refresh).
+ *
+ * @param[in] persistent_file UFS config file path.
+ * @param[in] bufer_size      Temporary buffer size (e.g., @ref MAIN_CONFIG_END).
+ * @param[in] setter_func     Field updater function.
+ * @param[in] user_data       Data for @p setter_func.
+ * @return true on success; false if load/update/save fails.
  */
 bool save_selected_config_from_file(
     const char* persistent_file,
@@ -298,12 +357,31 @@ bool save_selected_config_from_file(
 );
 
 /**
- * @brief Save all configuration fields to UFS.
- * @param persistent_file Path to the UFS configuration file
+ * @brief Save full main configuration (all phones + globals) to UFS.
+ *
+ * Loads current config, applies all updaters, saves result.
+ *
+ * @param[in] persistent_file Path to main config file.
  */
 void save_main_config(char* persistent_file);
 
-
+/**
+ * @brief Save full zone configuration (all zones + alarm status) to UFS.
+ *
+ * Loads current config, applies all zone/AlarmStatus updaters, saves.
+ *
+ * @param[in] persistent_file Path to zone config file.
+ */
 void save_zone_config(char* persistent_file);
 
-#endif // DEVICE_CONFIG_H
+/**
+ * @brief Retrieve current IMEI from modem and persist to UFS if changed.
+ *
+ * Retries up to 2 times. Sanitizes response and validates 15-digit format.
+ * Saves only if different from current (wear-leveling friendly).
+ *
+ * @return true on successful fetch and save; false otherwise.
+ */
+bool get_imei(void);
+
+#endif // DEVICE_LOAD_CONFIG_H
