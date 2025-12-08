@@ -97,7 +97,7 @@ void proc_main_task(s32 iTaskID)
     APP_DEBUG("OpenCPU: Burglar Alarm\r\n");
     APP_DEBUG("<-- Ver:0.1 -->\r\n");
 
-    device_load_config();
+    load_device_config();
 
     g_sms_mutex_id = Ql_OS_CreateMutex("SMS_Mutex");
 
@@ -121,6 +121,7 @@ void proc_main_task(s32 iTaskID)
                 }
 
                 get_imei();
+
                 break;
             }
         case MSG_ID_URC_INDICATION:
@@ -140,7 +141,7 @@ void proc_main_task(s32 iTaskID)
 						}
 						else
 						{
-//							if(SendSMS_Safe(ascii_to_utf16_hex("🏠 دستگاه روشن شد."), phone[0].number, LNG_FA)){
+//							if(SendSMS_Safe(ascii_to_utf16_hex(zones[0].name), phone[0].number, LNG_FA)){
 //								APP_DEBUG("Message delivered.\r\n");
 //							}
 //							else{

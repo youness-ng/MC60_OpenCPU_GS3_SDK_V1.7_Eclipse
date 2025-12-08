@@ -39,11 +39,21 @@
 
 
 // Total number of configurable zones
-#define ZONE_COUNT 2
+#define ZONE_COUNT					2
 
 // Maximum length for zone name (including null terminator)
 // Supports long Persian/UTF-8 names
-#define MAX_ZONE_NAME_LEN 100
+#define ZONE_NAME_LEN				100
+#define ZONE_MODE_LEN				1
+#define ZONE_NORMAL_STATE_LEN		1
+#define ZONE_SEMI_ACTIVE_POLICY_LEN	1
+
+#define ZONE_RECORD_SIZE           (ZONE_NAME_LEN + ZONE_MODE_LEN + ZONE_NORMAL_STATE_LEN + ZONE_SEMI_ACTIVE_POLICY_LEN + (4 * FIELD_DELIM_LEN))
+
+#define ZONE_NAME_START(i)			((i) * ZONE_RECORD_SIZE)
+#define ZONE_MODE_START(i)     		(ZONE_NAME_START(i) + ZONE_NAME_LEN + FIELD_DELIM_LEN)
+#define ZONE_NORMAL_STATE_START(i)	(ZONE_MODE_START(i) + ZONE_NORMAL_STATE_LEN + FIELD_DELIM_LEN)
+#define SEMI_ACTIVE_POLICY_START(i)	(ZONE_NORMAL_STATE_START(i) + ZONE_NORMAL_STATE_LEN + FIELD_DELIM_LEN)
 
 /**
  * @brief Zone operating mode (behavior type)
@@ -58,8 +68,9 @@ typedef enum {
     ZONE_MODE_SECURITY,         ///< Security: triggers alarm only when system is armed
     ZONE_MODE_24H,              ///< 24-Hour: always active, regardless of arm/disarm state
     ZONE_MODE_FIRE,             ///< Fire: high-priority, immediate alarm, latching behavior
-    ZONE_MODE_EMERGENCY         ///< Emergency (Panic/Medical): highest priority, no entry/exit delay
-} ZoneType;
+    ZONE_MODE_EMERGENCY,        ///< Emergency (Panic/Medical): highest priority, no entry/exit delay
+    ZONE_MODE_MAX
+} ZoneMode;
 
 /**
  * @brief Normal electrical state of the sensor
@@ -84,6 +95,14 @@ typedef enum {
     ZONE_ALLOW_IN_SEMI_ACTIVE = 1   ///< Zone remains active in semi-active mode
 } ZoneSemiActivePolicy;
 
+typedef enum {
+    ALARM_STATUS_OPEN = 0,       ///< Disarmed
+    ALARM_STATUS_LOCKED,         ///< Armed
+    ALARM_STATUS_PARTIAL,        ///< Partially armed
+    ALARM_STATUS_MAX
+} AlarmStatus;
+
+
 /**
  * @brief Zone configuration structure
  *
@@ -92,8 +111,8 @@ typedef enum {
  */
 typedef struct {
     Enum_PinName pin;                         ///< GPIO pin connected to the sensor
-    char name[MAX_ZONE_NAME_LEN];             ///< Zone name (mutable at runtime, e.g., via SMS/config)
-    ZoneType zone_mode;                       ///< Operating mode (e.g., SECURITY, FIRE)
+    char name[ZONE_NAME_LEN];             ///< Zone name (mutable at runtime, e.g., via SMS/config)
+    ZoneMode zone_mode;                       ///< Operating mode (e.g., SECURITY, FIRE)
     ZoneNormalState normal_state;             ///< Expected resting state (NO/NC)
     ZoneSemiActivePolicy semi_active_policy;  ///< Behavior in semi-armed state
 } ZoneInfo;
@@ -101,6 +120,8 @@ typedef struct {
 // --- External declarations ---
 
 extern ZoneInfo zones[];
+
+extern AlarmStatus system_alarm_status;
 
 /* =============================================================================
  *  GLOBAL DEVICE CONFIGURATION OFFSETS
@@ -126,9 +147,13 @@ extern ZoneInfo zones[];
 #define IP_START                    (IMEI_START + IMEI_LEN + FIELD_DELIM_LEN)
 #define PORT_START                  (IP_START + IP_LEN + FIELD_DELIM_LEN)
 
-
 #define END_GARD_LEN				16
 #define MAIN_CONFIG_END 			(PORT_START + PORT_LEN + END_GARD_LEN)
+
+#define ALARM_STATUS_LEN			1
+#define ALARM_STATUS				(ZONE_NAME_START(ZONE_COUNT))
+#define ZONE_CONFIG_END 			(ALARM_STATUS + ALARM_STATUS_LEN + END_GARD_LEN)
+
 
 // Phone number field length (11 digits + null terminator)
 #define MIN_VALID_PHONE             8   // exclusive lower bound
@@ -153,6 +178,8 @@ extern ZoneInfo zones[];
 // PORT field length (9 chars + null terminator)
 #define MIN_VALID_PORT      		2  	// inclusive lower bound
 #define MAX_VALID_PORT         		10  // exclusive upper bound
+
+#define MIN_VALID_ZONE_NAME			1
 
 /* =============================================================================
  *  MISCELLANEOUS CONSTANTS
@@ -219,8 +246,8 @@ bool get_imei(void);
  */
 bool load_config_from_ufs(const char* persistent_file, char* config_buffer, u32 buffer_size);
 
-void main_load_config(char* persistent_file);
-void device_load_config(void);
+void load_main_config(const char* persistent_file);
+void load_device_config(void);
 
 
 
@@ -252,6 +279,7 @@ static bool save_config_internal(
 bool save_selected_config_from_string(
     char* buffer,
     const char* persistent_file,
+    const u32 bufer_size,
     config_setter_func_t setter_func,
     void* user_data
 );
@@ -264,6 +292,7 @@ bool save_selected_config_from_string(
  */
 bool save_selected_config_from_file(
     const char* persistent_file,
+    const u32 bufer_size,
     config_setter_func_t setter_func,
     void* user_data
 );
@@ -273,5 +302,8 @@ bool save_selected_config_from_file(
  * @param persistent_file Path to the UFS configuration file
  */
 void save_main_config(char* persistent_file);
+
+
+void save_zone_config(char* persistent_file);
 
 #endif // DEVICE_CONFIG_H

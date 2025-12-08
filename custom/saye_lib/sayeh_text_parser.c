@@ -144,7 +144,7 @@ bool sms_extract_parameter(const char* sms_text, const char* param_name, char* v
 u8 utf8_to_utf16_hex(char* dst, const char* src, u32 dst_size) {
     if (!dst || !src || dst_size == 0) return 0;
 
-    Ql_memset(dst, 0, dst_size);   // فقط خروجی را پاک کن، نه ورودی
+    Ql_memset(dst, 0, dst_size);
 
     u32 src_i = 0;
     u32 dst_i = 0;
