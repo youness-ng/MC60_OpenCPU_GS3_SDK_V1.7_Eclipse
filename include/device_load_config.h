@@ -52,6 +52,9 @@
 /// Total number of configurable security zones
 #define ZONE_COUNT                  2
 
+/// Length of zone pin field (2 digit char)
+#define ZONE_PIN_LEN               	2
+
 /// Maximum length for zone name (including null terminator)
 /// Supports long Persian/UTF-8 names
 #define ZONE_NAME_LEN               100
@@ -66,11 +69,15 @@
 #define ZONE_SEMI_ACTIVE_POLICY_LEN 1
 
 /// Total size of one zone record in raw buffer (including delimiters)
-#define ZONE_RECORD_SIZE            (ZONE_NAME_LEN + ZONE_MODE_LEN + ZONE_NORMAL_STATE_LEN + \
-                                     ZONE_SEMI_ACTIVE_POLICY_LEN + (4 * FIELD_DELIM_LEN))
+#define ZONE_RECORD_SIZE            (ZONE_PIN_LEN + ZONE_NAME_LEN + \
+									 ZONE_MODE_LEN + ZONE_NORMAL_STATE_LEN + \
+                                     ZONE_SEMI_ACTIVE_POLICY_LEN + (5 * FIELD_DELIM_LEN))
+
+/// Start offset of zone pin field for index `i`
+#define ZONE_PIN_START(i)          ((i) * ZONE_RECORD_SIZE)
 
 /// Start offset of zone name field for index `i`
-#define ZONE_NAME_START(i)          ((i) * ZONE_RECORD_SIZE)
+#define ZONE_NAME_START(i)          (ZONE_PIN_START(i) + ZONE_PIN_LEN + FIELD_DELIM_LEN)
 
 /// Start offset of zone mode field for index `i`
 #define ZONE_MODE_START(i)          (ZONE_NAME_START(i) + ZONE_NAME_LEN + FIELD_DELIM_LEN)
@@ -205,11 +212,11 @@ typedef struct {
  * Note: `name` is mutable at runtime (non-const), unlike the rest.
  */
 typedef struct {
-    Enum_PinName pin;                         ///< GPIO pin connected to the sensor
-    char name[ZONE_NAME_LEN];                 ///< Zone name (mutable at runtime, e.g., via SMS/config)
-    ZoneMode zone_mode;                       ///< Operating mode (e.g., @ref ZONE_MODE_SECURITY)
-    ZoneNormalState normal_state;             ///< Expected resting state (@ref ZONE_NORMALLY_OPEN / @ref ZONE_NORMALLY_CLOSED)
-    ZoneSemiActivePolicy semi_active_policy;  ///< Behavior in semi-armed state
+    Enum_PinName pin;                         	///< GPIO pin connected to the sensor
+    char name[ZONE_NAME_LEN];                 	///< Zone name (mutable at runtime, e.g., via SMS/config)
+    ZoneMode mode;                      	  	///< Operating mode (e.g., @ref ZONE_MODE_SECURITY)
+    ZoneNormalState normal_state;             	///< Expected resting state (@ref ZONE_NORMALLY_OPEN / @ref ZONE_NORMALLY_CLOSED)
+    ZoneSemiActivePolicy semi_active_policy;	///< Behavior in semi-armed state
 } ZoneInfo;
 
 /**
@@ -266,6 +273,7 @@ typedef struct {
  *  EXTERNAL VARIABLE DECLARATIONS
  * ============================================================================*/
 
+extern const Enum_PinName zone_pin_name_default[ZONE_COUNT];
 extern authorized_phone_t phone[MAX_AUTHORIZED_PHONES];   ///< Global authorized phones array
 extern device_config_t device_config;                      ///< Global device configuration
 extern char second_password[SECOND_PASSWORD_LEN];         ///< Secondary password (ASCII)

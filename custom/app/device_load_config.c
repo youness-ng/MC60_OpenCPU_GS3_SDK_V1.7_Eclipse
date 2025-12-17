@@ -67,27 +67,32 @@ char second_password_unicode[SECOND_PASSWORD_LEN * 4] = {0};
  * Declared twice — first as incomplete, then defined.
  * (Note: The first declaration is redundant and may trigger a compiler warning.)
  */
-ZoneInfo zones[ZONE_COUNT];
+//ZoneInfo zones[ZONE_COUNT];
 
 /**
  * @brief Static zone configuration array.
  * Non-const to allow runtime name updates (e.g., via configuration loading).
  */
-ZoneInfo zones[] = {
+ZoneInfo zones[ZONE_COUNT] = {
     {
-        PINNAME_PCM_CLK,
+    	PINNAME_PCM_CLK,
         "زون یک",
         ZONE_MODE_SECURITY,          // Zone operating mode: security-triggered
         ZONE_NORMALLY_CLOSED,        // Sensor is normally closed (NC)
         ZONE_ALLOW_IN_SEMI_ACTIVE    // Policy during semi-active mode: allow trigger
     },
     {
-        PINNAME_PCM_OUT,
+    	PINNAME_PCM_OUT,
         "زون دو",
         ZONE_MODE_CHIME,             // Zone operating mode: chime-only
         ZONE_NORMALLY_OPEN,          // Sensor is normally open (NO)
         ZONE_BLOCK_IN_SEMI_ACTIVE    // Policy during semi-active mode: block trigger
     }
+};
+
+const Enum_PinName zone_pin_name_default[ZONE_COUNT] = {
+		PINNAME_PCM_CLK,
+		PINNAME_PCM_OUT
 };
 
 /**
@@ -105,6 +110,7 @@ typedef enum {
     CONFIG_MAIN,   ///< Main device configuration (phones, passwords, server, etc.)
     CONFIG_ZONE    ///< Zone-specific configuration (names, modes, policies)
 } ConfigType;
+
 
 // =============================================================================
 // CONFIGURATION UPDATE HELPERS
@@ -398,7 +404,7 @@ bool update_zone_name_fixed(char* config_string, void* user_data) {
 bool update_zone_mode(char* config_string, void* zone_data) {
     const u8 zone_index = *(u8*)zone_data;
     if (zone_index >= ZONE_COUNT) return false;
-    char en_char = (zones[zone_index].zone_mode < 0 || zones[zone_index].zone_mode >= ZONE_MODE_MAX) ? ZONE_MODE_SECURITY : zones[zone_index].zone_mode;
+    char en_char = (zones[zone_index].mode < 0 || zones[zone_index].mode >= ZONE_MODE_MAX) ? ZONE_MODE_SECURITY : zones[zone_index].mode;
     return update_char_field(config_string, ZONE_MODE_START(zone_index), '0'+ en_char);
 }
 
@@ -713,19 +719,30 @@ static void load_global_config(const char* data_read) {
  * @param[in] index     Zone index (0-based, must be < ZONE_COUNT).
  */
 static void load_zone(const char* data_read, u8 index) {
+	char pin_buf[ZONE_PIN_LEN+1];
+	parse_fixed_field(pin_buf, data_read, ZONE_PIN_START(index), ZONE_PIN_LEN);
+	pin_buf[ZONE_PIN_LEN] = '\0';
+	Enum_PinName pin_name = (Enum_PinName) Ql_atoi(pin_buf);
+	if (pin_name >= PINNAME_END) {
+	    pin_name = zone_pin_name_default[index];
+	}
+	zones[index].pin = pin_name;
+
     parse_fixed_field(zones[index].name, data_read, ZONE_NAME_START(index), ZONE_NAME_LEN);
     u32 len_zone_name = Ql_strlen(zones[index].name);
     if (len_zone_name <= MIN_VALID_ZONE_NAME || len_zone_name >= ZONE_NAME_LEN) {
         zones[index].name[0] = '\0';
     }
-    zones[index].zone_mode = data_read[ZONE_MODE_START(index)] - '0';
-    if (zones[index].zone_mode && zones[index].zone_mode >= ZONE_MODE_MAX) {
-        zones[index].zone_mode = ZONE_MODE_SECURITY;
+    zones[index].mode = data_read[ZONE_MODE_START(index)] - '0';
+    if (zones[index].mode && zones[index].mode >= ZONE_MODE_MAX) {
+        zones[index].mode = ZONE_MODE_SECURITY;
     }
     zones[index].normal_state = (data_read[ZONE_NORMAL_STATE_START(index)] == '1') ? 1 : 0;
     zones[index].semi_active_policy = (data_read[SEMI_ACTIVE_POLICY_START(index)] == '1') ? 1 : 0;
+
+    APP_DEBUG("zones[%u].pin: %u\r\n", index, zones[index].pin);
     APP_DEBUG("zones[%u].name: %s\r\n", index, zones[index].name);
-    APP_DEBUG("zones[%u].zone_mode: %u\r\n", index, zones[index].zone_mode);
+    APP_DEBUG("zones[%u].mode: %u\r\n", index, zones[index].mode);
     APP_DEBUG("zones[%u].normal_state: %u\r\n", index, zones[index].normal_state);
     APP_DEBUG("zones[%u].semi_active_policy: %u\r\n", index, zones[index].semi_active_policy);
 }
@@ -951,7 +968,7 @@ void load_main_config(const char* persistent_file) {
  * @param[in] persistent_file Path to zone config file (e.g., "/zone.cfg").
  */
 void load_zone_config(const char* persistent_file) {
-    // Mapping: zones[i].name,zones[i].zone_mode,zones[i].normal_state,zones[i].semi_active_policy
+    // Mapping: zones[i].name,zones[i].mode,zones[i].normal_state,zones[i].semi_active_policy
     char default_cfg[ZONE_CONFIG_END];
     memset(default_cfg, 0, sizeof(default_cfg));
     const char* zone_names[ZONE_COUNT] = {
@@ -959,13 +976,21 @@ void load_zone_config(const char* persistent_file) {
         "زون دو"
     };
     int zone_modes[ZONE_COUNT]    = {1, 0};
-    int zone_states[ZONE_COUNT]   = {0, 1};
-    int zone_policies[ZONE_COUNT] = {0, 1};
+    int zone_states[ZONE_COUNT]   = {0, 0}; // ZONE_NORMALLY_OPEN = 0, ZONE_NORMALLY_CLOSED = 1
+    int zone_policies[ZONE_COUNT] = {1, 1}; // ZONE_BLOCK_IN_SEMI_ACTIVE = 0, ZONE_ALLOW_IN_SEMI_ACTIVE = 1
     char* p = default_cfg;
     for (int i = 0; i < ZONE_COUNT; i++) {
+        char pin_str[ZONE_PIN_LEN + 1];
+        Ql_snprintf(pin_str, sizeof(pin_str), "%d", zone_pin_name_default[i]);
+        memset(p, ' ', ZONE_PIN_LEN);
+        int pin_len = Ql_strlen(pin_str);
+        if (pin_len > ZONE_PIN_LEN) pin_len = ZONE_PIN_LEN;
+        memcpy(p, pin_str, pin_len);
+        p += ZONE_PIN_LEN;
+        *p++ = ',';
         // Zone name (fixed 100 chars, space-padded)
         memset(p, ' ', ZONE_NAME_LEN);
-        int copy_len = strlen(zone_names[i]);
+        int copy_len = Ql_strlen(zone_names[i]);
         if (copy_len > ZONE_NAME_LEN) copy_len = ZONE_NAME_LEN;
         memcpy(p, zone_names[i], copy_len);
         p += ZONE_NAME_LEN;
@@ -983,6 +1008,10 @@ void load_zone_config(const char* persistent_file) {
     }
     *p++ = '0' + ALARM_STATUS_OPEN;
     *p++ = ',';
+    *p = '\0';
+
+    APP_DEBUG("\r\n Zone Loaded: %s\r\n", default_cfg);
+
     load_config_generic(persistent_file, default_cfg, CONFIG_ZONE);
 }
 

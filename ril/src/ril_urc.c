@@ -42,6 +42,9 @@
 #include "ril_ftp.h"
 #include "ril_http.h"
 
+
+#include "sayeh_uart.h"
+
 #ifdef __OCPU_RIL_SUPPORT__
 
 /************************************************************************/
@@ -570,6 +573,8 @@ void OnURCHandler(const char* strURC, void* reserved)
     {
         return;
     }
+
+    APP_DEBUG("strURC = %s\r\n", strURC);
 
     // For system URCs
     for (i = 0; i < NUM_ELEMS(m_SysURCHdlEntry); i++)

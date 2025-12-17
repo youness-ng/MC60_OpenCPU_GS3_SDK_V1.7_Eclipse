@@ -1,7 +1,7 @@
 #ifndef MAIN_BURGLAR_ALARM_H
 #define MAIN_BURGLAR_ALARM_H
 
-//#include "ql_type.h"
+#include "ql_type.h"
 
 ///***********************************************************************
 // * MACRO CONSTANT DEFINITIONS
@@ -32,5 +32,29 @@ typedef enum
 ///***********************************************************************
 // * MACRO FUNCTION DEFINITIONS
 //************************************************************************/
+
+
+
+
+//ALARM
+
+typedef struct {
+    u32 onTimeMs;
+    u32 offTimeMs;
+    u8 repeatCount;
+} AlarmPattern;
+
+// اولویت آژیر
+typedef enum {
+    ALARM_PRIORITY_NONE = 0,
+    ALARM_PRIORITY_CHIME = 1,
+    ALARM_PRIORITY_HIGH  = 2
+} AlarmPriority;
+
+// توابع عمومی
+bool isTriggered(u8 i, u32 now);
+//void StartAlarm(ZoneMode mode);
+void CheckAlarm(void);
+void StopAlarm(void);
 
 #endif // MAIN_BURGLAR_ALARM_H
